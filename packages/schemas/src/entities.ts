@@ -306,3 +306,72 @@ export type ApiError = z.infer<typeof ApiError>;
 export const KID_SPEND_CATEGORIES = ['Toys', 'Games', 'Snacks', 'Books', 'Clothes', 'Outings', 'Gifts', 'Other'] as const;
 /** demo / defaults used by the API when a member has no ChildSettings (parents) */
 export const DEFAULT_SAVINGS_APR = 0.05;
+
+// ---------------- batch 2: notifications, kid goals, loan quote, import ----------------
+export const NotificationKind = z.enum([
+  'APPROVAL_NEEDED', 'REQUEST_APPROVED', 'REQUEST_DECLINED', 'LOAN_PAYMENT_MISSED',
+  'ACHIEVEMENT', 'CHORE_PAID', 'REWARD', 'GOAL_REACHED', 'SYSTEM',
+]);
+export type NotificationKind = z.infer<typeof NotificationKind>;
+export const Notification = z.object({
+  id: z.string(),
+  kind: NotificationKind,
+  title: z.string(),
+  body: z.string(),
+  /** in-app route to open, e.g. "/family/approvals" or "/play/borrow" */
+  link: z.string().nullable(),
+  createdAt: z.string(),
+  readAt: z.string().nullable(),
+});
+export type Notification = z.infer<typeof Notification>;
+
+export const KidGoal = z.object({
+  id: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  emoji: z.string(),
+  targetCents: Cents,
+  /** current SAVE balance counted toward the goal (capped at target) */
+  progressCents: Cents,
+  /** game months to reach the target at the recent saving pace + interest; null if not reachable in 10 years */
+  monthsToGo: z.number().int().nullable(),
+  achievedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type KidGoal = z.infer<typeof KidGoal>;
+
+export const LoanQuote = z.object({
+  /** biggest loan principal allowed right now */
+  maxPrincipalCents: Cents,
+  /** APR offered after the credit-score discount */
+  apr: z.number(),
+  baseApr: z.number(),
+  aprDiscount: z.number(),
+  limitMultiplier: z.number(),
+  creditScore: z.number().int(),
+  creditBand: z.string(),
+  perksLabel: z.string(),
+  /** true if loans need a parent's approval for this member */
+  needsApproval: z.boolean(),
+});
+export type LoanQuote = z.infer<typeof LoanQuote>;
+
+export const ImportRow = z.object({
+  line: z.number().int(),
+  date: z.string(),
+  description: z.string(),
+  amountCents: Cents,
+  category: TxnCategory,
+  /** 'new' will be imported, 'duplicate' already exists, 'error' could not be parsed */
+  status: z.enum(['new', 'duplicate', 'error']),
+  message: z.string().nullable(),
+});
+export type ImportRow = z.infer<typeof ImportRow>;
+export const ImportResult = z.object({
+  dryRun: z.boolean(),
+  imported: z.number().int(),
+  duplicates: z.number().int(),
+  errors: z.number().int(),
+  rows: z.array(ImportRow),
+});
+export type ImportResult = z.infer<typeof ImportResult>;

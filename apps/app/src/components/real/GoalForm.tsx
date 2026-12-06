@@ -1,23 +1,28 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { FinancialAccount, GoalInput } from '@familydream/schemas';
+import type { FinancialAccount, GoalInput, SavingsGoal } from '@familydream/schemas';
 import { Button, Card, ChipGroup, Field, Row, space } from '@familydream/ui';
 import { FormError } from '@/components/shell/Page';
-import { isLiability, isValidISODate, parseDollarsToCents } from './format';
+import { centsToInput, isLiability, isValidISODate, parseDollarsToCents } from './format';
 
 const EMOJIS = ['🎯', '🛟', '🏖️', '🚗', '🏠', '🎓', '🎁', '💍', '🐶', '✈️'];
 
-export function GoalForm({ accounts, onSubmit, submitting, error, onCancel }: {
+/**
+ * Create or edit a savings goal. When `initial` is given the form is pre-filled and the
+ * "saved so far" field is hidden (use Add money / Withdraw on the goal screen instead).
+ */
+export function GoalForm({ accounts, onSubmit, submitting, error, onCancel, initial, submitLabel = 'Save goal' }: {
   accounts: FinancialAccount[];
   onSubmit: (g: GoalInput, reset: () => void) => void;
   submitting?: boolean; error?: unknown; onCancel?: () => void;
+  initial?: SavingsGoal; submitLabel?: string;
 }) {
-  const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState('🎯');
-  const [target, setTarget] = useState('');
-  const [saved, setSaved] = useState('');
-  const [date, setDate] = useState('');
-  const [linked, setLinked] = useState<string>('none');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [emoji, setEmoji] = useState(initial?.emoji || '🎯');
+  const [target, setTarget] = useState(initial ? centsToInput(initial.targetCents) : '');
+  const [saved, setSaved] = useState(initial ? centsToInput(initial.savedCents) : '');
+  const [date, setDate] = useState(initial?.targetDate ?? '');
+  const [linked, setLinked] = useState<string>(initial?.linkedAccountId ?? 'none');
   const [touched, setTouched] = useState(false);
 
   const targetCents = parseDollarsToCents(target);
@@ -45,15 +50,15 @@ export function GoalForm({ accounts, onSubmit, submitting, error, onCancel }: {
   const savingsAccounts = accounts.filter((a) => !isLiability(a.type));
   return (
     <Card style={{ gap: space.lg }}>
-      <ChipGroup label="Icon" value={emoji} onChange={setEmoji} options={EMOJIS.map((e) => ({ value: e, label: e }))} />
+      <ChipGroup label="Icon" value={emoji} onChange={setEmoji} options={(EMOJIS.includes(emoji) ? EMOJIS : [emoji, ...EMOJIS]).map((e) => ({ value: e, label: e }))} />
       <Field label="Goal name" value={name} onChangeText={setName} placeholder="e.g. Emergency fund" error={show(errs.name)} accessibilityLabel="Goal name" />
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         <View style={{ flex: 1, minWidth: 140 }}>
           <Field label="Target ($)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="5000" error={show(errs.target)} accessibilityLabel="Target amount in dollars" />
         </View>
-        <View style={{ flex: 1, minWidth: 140 }}>
+        {initial ? null : <View style={{ flex: 1, minWidth: 140 }}>
           <Field label="Saved so far ($)" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" error={show(errs.saved)} accessibilityLabel="Amount saved so far in dollars" />
-        </View>
+        </View>}
       </Row>
       <Field label="Target date (optional)" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" error={show(errs.date)} accessibilityLabel="Target date, year month day" />
       {savingsAccounts.length ? (
@@ -66,7 +71,7 @@ export function GoalForm({ accounts, onSubmit, submitting, error, onCancel }: {
       ) : null}
       <FormError error={error} />
       <Row wrap>
-        <Button title="Save goal" onPress={submit} loading={submitting} style={{ flexGrow: 1 }} />
+        <Button title={submitLabel} onPress={submit} loading={submitting} style={{ flexGrow: 1 }} />
         {onCancel ? <Button title="Cancel" kind="ghost" onPress={onCancel} style={{ flexGrow: 1 }} /> : null}
       </Row>
     </Card>

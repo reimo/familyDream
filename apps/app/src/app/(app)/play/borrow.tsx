@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { amortizationSchedule, creditPerks, loanPayment, type AmortizationRow } from '@familydream/finance';
-import type { Loan } from '@familydream/schemas';
+import { amortizationSchedule, loanPayment, type AmortizationRow } from '@familydream/finance';
+import type { Loan, LoanQuote } from '@familydream/schemas';
 import { Button, Card, EmptyState, Field, LineChart, Pill, ProgressBar, Row, T, colors, space } from '@familydream/ui';
-import { useApiMutation } from '@/lib/api';
+import { useApiMutation, useApiQuery } from '@/lib/api';
 import { CreditScoreView, ExplainerBoundary, MinPaymentTrap } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
 import { errorMessage, featureOn, useBand, useGame, useViewing, walletOf } from '@/features/game/hooks';
@@ -22,12 +22,15 @@ export default function BorrowScreen() {
   const { userId, readOnly } = useViewing();
   const q = useGame(userId);
   const band = useBand(q.data?.member);
+  const borrowOn = !!q.data && featureOn(q.data.member, 'borrow');
+  // the bank's live offer (credit perks applied) — the same terms the API enforces
+  const quote = useApiQuery('loanQuote', userId ? { query: { userId } } : {}, { enabled: borrowOn && !readOnly });
 
   return (
     <QueryGate loading={q.isLoading} error={q.error} onRetry={() => q.refetch()}>
       {() => {
         const o = q.data!;
-        if (!featureOn(o.member, 'borrow')) return <FeatureLocked feature="The Family Bank" />;
+        if (!borrowOn) return <FeatureLocked feature="The Family Bank" />;
         const hist = o.credit.history;
         const loans = o.loans.filter((l) => l.status !== 'REJECTED');
         const open = loans.filter((l) => l.status === 'ACTIVE' || l.status === 'REQUESTED');
@@ -78,13 +81,16 @@ export default function BorrowScreen() {
               {!readOnly ? (
                 <Card style={{ gap: space.md }}>
                   <SectionTitle emoji="✋">Ask for a loan</SectionTitle>
-                  <LoanRequestForm
-                    apr={o.member.settings?.loanApr ?? 0.1}
-                    limit={o.member.settings?.loanLimitCents ?? 10000}
-                    score={o.credit.score}
-                    owed={open.reduce((s, l) => s + l.balanceCents, 0)}
-                    band={band}
-                  />
+                  {quote.data ? (
+                    <LoanRequestForm quote={quote.data} band={band} />
+                  ) : quote.error ? (
+                    <View style={{ gap: space.sm }}>
+                      <T color={colors.negative}>{errorMessage(quote.error)}</T>
+                      <Button mood="play" kind="secondary" title="Try again" onPress={() => quote.refetch()} style={{ alignSelf: 'flex-start' }} />
+                    </View>
+                  ) : (
+                    <T variant="caption">Asking the Family Bank for today's offer…</T>
+                  )}
                 </Card>
               ) : null}
               <Card style={{ gap: space.md }}>
@@ -147,14 +153,12 @@ function LoanCard({ loan, readOnly, spend }: { loan: Loan; readOnly: boolean; sp
   );
 }
 
-function LoanRequestForm({ apr: baseApr, limit: baseLimit, score, owed, band }: { apr: number; limit: number; score: number; owed: number; band: ReturnType<typeof useBand> }) {
+function LoanRequestForm({ quote, band }: { quote: LoanQuote; band: ReturnType<typeof useBand> }) {
   const [amount, setAmount] = useState('');
   const [term, setTerm] = useState(6);
   const [purpose, setPurpose] = useState('');
   const req = useApiMutation('requestLoan');
-  const perks = safe(() => creditPerks(score), { limitMultiplier: 1, aprDiscount: 0, label: '' });
-  const apr = Math.max(0, baseApr - perks.aprDiscount);
-  const limit = Math.max(0, Math.round(baseLimit * perks.limitMultiplier) - owed);
+  const { apr, aprDiscount, maxPrincipalCents: limit } = quote;
   const cents = parseDollars(amount);
 
   const preview = useMemo(() => {
@@ -176,12 +180,32 @@ function LoanRequestForm({ apr: baseApr, limit: baseLimit, score, owed, band }: 
     );
   }
 
+  if (limit <= 0) {
+    return <Banner emoji="🔒" color={colors.yellow} title="No loans available right now" body="You've used up your Family Bank limit (loans you owe and requests waiting for an OK count toward it). Pay some back to borrow more, or ask a grown-up about it." />;
+  }
+
   const valid = !!cents && cents <= limit && purpose.trim().length > 0;
   return (
     <View style={{ gap: space.md }}>
-      <T variant="caption">You can borrow up to {fmt(limit)} at {pct(apr)} a year{perks.aprDiscount > 0 ? ` (your good score saves you ${pct(perks.aprDiscount)}!)` : ''}.</T>
-      <AmountInput value={amount} onChange={setAmount} label="How much do you want to borrow?" quick={[1000, 2500, 5000].filter((x) => x <= limit)} />
-      {cents && cents > limit ? <T variant="caption" color={colors.negative}>That's over your limit of {fmt(limit)}.</T> : null}
+      <View style={{ gap: space.xs, backgroundColor: `${colors.blue}12`, borderRadius: 14, padding: space.md }}>
+        <Row wrap gap={space.lg}>
+          <View><T variant="caption">YOU CAN BORROW UP TO</T><T variant="heading">{fmt(limit)}</T></View>
+          <View><T variant="caption">INTEREST</T><T variant="heading">{pct(apr)} / year</T></View>
+          <View><T variant="caption">CREDIT</T><T variant="heading">{quote.creditScore} · {quote.creditBand}</T></View>
+        </Row>
+        <T variant="caption">
+          ⭐ {quote.perksLabel}
+          {aprDiscount > 0 ? ` — your score saves you ${pct(aprDiscount)} (normally ${pct(quote.baseApr)}).` : '.'}
+        </T>
+        {quote.needsApproval ? <T variant="caption">✋ A grown-up will approve your loan before the money arrives.</T> : null}
+      </View>
+      <AmountInput value={amount} onChange={setAmount} label="How much do you want to borrow?" quick={[...[1000, 2500, 5000].filter((x) => x < limit), limit]} />
+      {cents && cents > limit ? (
+        <Row wrap gap={space.sm} style={{ alignItems: 'center' }}>
+          <T variant="caption" color={colors.negative}>That's over your limit of {fmt(limit)}.</T>
+          <Button mood="play" kind="ghost" title={`Use ${fmt(limit)}`} onPress={() => setAmount((limit / 100).toFixed(2))} style={{ paddingHorizontal: 0 }} />
+        </Row>
+      ) : null}
       <ChipSelect label="Pay it back over" value={term} onChange={setTerm} options={[3, 6, 12, 24].map((m) => ({ value: m, label: `${m} months` }))} />
       <Field label="What is it for?" value={purpose} onChangeText={setPurpose} placeholder="e.g. New bike" maxLength={60} />
 

@@ -3,6 +3,7 @@ import { compoundBalance } from '@familydream/finance';
 import { Button, Card, LineChart, Row, Stat, T, colors, space } from '@familydream/ui';
 import { CompoundVsSimple, ExplainerBoundary } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
+import { KidGoals } from '@/features/game/Goals';
 import { featureOn, useBand, useGame, useGo, useViewing, walletOf } from '@/features/game/hooks';
 import { ChartFallback, Columns, Grid, Page, QueryGate, SectionTitle, Takeaway } from '@/features/shared/layout';
 import { fmt, pct, safe, say } from '@/features/shared/util';
@@ -44,6 +45,10 @@ export default function SaveScreen() {
                   <Button mood="play" kind="secondary" icon="⬆️" title="Take money out" onPress={() => go('/play/move', { from: 'SAVE', to: 'SPEND' })} style={{ flexGrow: 1 }} />
                 </Row>
               ) : null}
+            </Card>
+
+            <Card style={{ gap: space.md }}>
+              <KidGoals userId={userId} readOnly={readOnly} />
             </Card>
 
             <Columns>

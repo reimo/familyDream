@@ -1,7 +1,9 @@
 import { getAchievement } from '@familydream/content';
 import { evaluateAchievements, xpState, type MemberStats } from '@familydream/game';
 import type { Tx } from '../db';
+import { notify } from '../lib/notify';
 import { addXp, creditFor, loadMember, memberConfig } from './core';
+import { checkGoals } from './goals';
 
 export async function saveStreak(tx: Tx, userId: string): Promise<number> {
   const snaps = await tx.monthSnapshot.findMany({ where: { userId }, orderBy: { gameMonth: 'desc' }, take: 60 });
@@ -60,8 +62,13 @@ export async function memberStats(tx: Tx, userId: string, month: number): Promis
   };
 }
 
-/** evaluate + store newly unlocked achievements (awarding their xp); returns new ids */
-export async function evaluateFor(tx: Tx, userId: string, month: number): Promise<string[]> {
+/**
+ * Runs after anything that changes a member's stats (actions, approvals, the monthly tick):
+ * marks reached savings goals, then stores newly unlocked achievements (awarding their xp,
+ * notifying the member). Returns the new achievement ids.
+ */
+export async function evaluateFor(tx: Tx, userId: string, month: number, now: Date = new Date()): Promise<string[]> {
+  await checkGoals(tx, userId, now);
   const unlocked: string[] = [];
   // a few passes: achievement xp can raise the level, which can unlock level achievements
   for (let pass = 0; pass < 3; pass++) {
@@ -71,7 +78,14 @@ export async function evaluateFor(tx: Tx, userId: string, month: number): Promis
     if (fresh.length === 0) break;
     for (const id of fresh) {
       await tx.achievementUnlock.create({ data: { userId, achievementId: id } });
-      await addXp(tx, userId, getAchievement(id)?.xp ?? 0);
+      const a = getAchievement(id);
+      await addXp(tx, userId, a?.xp ?? 0);
+      await notify(tx, userId, {
+        kind: 'ACHIEVEMENT',
+        title: `New trophy: ${a ? `${a.emoji} ${a.title}` : id}!`,
+        body: a?.description ?? 'You unlocked a new achievement.',
+        link: '/trophies',
+      });
       unlocked.push(id);
     }
   }

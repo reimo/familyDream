@@ -3,6 +3,7 @@ import type { ApprovalItem, Bucket } from '@familydream/schemas';
 import type { Tx } from '../db';
 import type * as P from '../generated/prisma/client';
 import { badRequest, conflict, insufficientFunds, notFound } from '../lib/errors';
+import { notify, notifyApprovalNeeded } from '../lib/notify';
 import {
   addXp,
   adjustWallet,
@@ -80,6 +81,10 @@ async function applyTxn(tx: Tx, t: P.VirtualTxn, familyId: string, month: number
 async function submit(tx: Tx, needsApproval: boolean, data: Parameters<typeof createTxn>[1], familyId: string): Promise<P.VirtualTxn> {
   const t = await createTxn(tx, { ...data, status: needsApproval ? 'PENDING' : 'POSTED' });
   if (!needsApproval) await applyTxn(tx, t, familyId, data.gameMonth);
+  else {
+    const fam = await tx.family.findUniqueOrThrow({ where: { id: familyId }, select: { currency: true } });
+    await notifyApprovalNeeded(tx, familyId, t.userId, txnTitle(t, fam.currency));
+  }
   return t;
 }
 
@@ -195,6 +200,23 @@ function txnTitle(t: P.VirtualTxn, currency: string): string {
 }
 const cap = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
+/** the play screen a kid's request belongs to */
+export function txnLink(t: Pick<P.VirtualTxn, 'type' | 'bucket' | 'toBucket'>): string {
+  switch (t.type) {
+    case 'SPEND':
+      return '/play/spend';
+    case 'GIVE':
+      return '/play/give';
+    case 'INVEST_BUY':
+    case 'INVEST_SELL':
+      return '/play/invest';
+    case 'TRANSFER':
+      return t.bucket === 'SAVE' || t.toBucket === 'SAVE' ? '/play/save' : '/play/move';
+    default:
+      return '/play';
+  }
+}
+
 export async function listApprovals(tx: Tx, familyId: string, currency: string): Promise<ApprovalItem[]> {
   const users = await tx.user.findMany({ where: { familyId } });
   const ids = users.map((u) => u.id);
@@ -257,6 +279,13 @@ export async function payChore(tx: Tx, chore: P.Chore, month: number, decidedByI
     decidedById,
   });
   await addXp(tx, chore.assigneeId, XP_REWARDS.CHORE);
+  const fam = await tx.family.findUnique({ where: { id: chore.familyId }, select: { currency: true } });
+  await notify(tx, chore.assigneeId, {
+    kind: 'CHORE_PAID',
+    title: `You earned ${money(chore.rewardCents, fam?.currency)}! ${chore.emoji}`,
+    body: `"${chore.title}" was approved and paid into your Spend bucket.`,
+    link: '/chores',
+  });
 }
 
 /** returns the user id whose stats changed */
@@ -280,6 +309,7 @@ export async function decide(
       data: { status: decision === 'APPROVE' ? 'POSTED' : 'REJECTED', decidedById: parentId },
     });
     if (count !== 1) throw conflict('This request was already decided', 'ALREADY_DECIDED');
+    await notifyDecision(tx, t.userId, decision, txnTitle(t, family.currency), txnLink(t));
     return t.userId;
   }
   if (kind === 'LOAN') {
@@ -288,12 +318,27 @@ export async function decide(
     if (l.status !== 'REQUESTED') throw conflict('This loan was already decided', 'ALREADY_DECIDED');
     if (decision === 'APPROVE') await disburseLoan(tx, l, month, parentId);
     else await tx.loan.update({ where: { id }, data: { status: 'REJECTED' } });
+    await notifyDecision(tx, l.borrowerId, decision, `Borrow ${money(l.principalCents, family.currency)} for ${l.purpose}`, '/play/borrow');
     return l.borrowerId;
   }
   const c = await tx.chore.findUnique({ where: { id } });
   if (!c || c.familyId !== family.id) throw notFound('Chore not found');
   if (c.status !== 'DONE') throw conflict('This chore is not waiting for approval', 'ALREADY_DECIDED');
   if (decision === 'APPROVE') await payChore(tx, c, month, parentId);
-  else await tx.chore.update({ where: { id }, data: { status: 'OPEN', doneAt: null } });
+  else {
+    await tx.chore.update({ where: { id }, data: { status: 'OPEN', doneAt: null } });
+    await notifyDecision(tx, c.assigneeId, decision, `Chore: ${c.emoji} ${c.title}`, '/chores');
+  }
+  // an approved chore is announced by payChore (CHORE_PAID)
   return c.assigneeId;
+}
+
+async function notifyDecision(tx: Tx, userId: string, decision: 'APPROVE' | 'REJECT', what: string, link: string): Promise<void> {
+  await notify(
+    tx,
+    userId,
+    decision === 'APPROVE'
+      ? { kind: 'REQUEST_APPROVED', title: 'Your request was approved! 👍', body: what, link }
+      : { kind: 'REQUEST_DECLINED', title: 'Your request was not approved this time', body: `${what} — ask a grown-up why, and try again later.`, link },
+  );
 }

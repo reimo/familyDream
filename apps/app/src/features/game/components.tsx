@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { getAchievement } from '@familydream/content';
 import type { Bucket, VirtualTxn, XpState } from '@familydream/schemas';
-import { Card, Pill, ProgressBar, Row, T, colors, font, radius, space } from '@familydream/ui';
+import { Button, Card, Pill, ProgressBar, Row, T, colors, font, radius, space } from '@familydream/ui';
 import { Banner } from '../shared/controls';
 import { BUCKET_META, fmt, safe } from '../shared/util';
 
@@ -85,18 +85,36 @@ export function ActivityList({ txns, empty = 'Nothing yet — your money moves w
   return <View>{txns.map((t) => <TxnRow key={t.id} t={t} />)}</View>;
 }
 
-export function AchievementCelebration({ ids, xpGained }: { ids: string[]; xpGained?: number }) {
+export function AchievementCelebration({ ids, xpGained, onDismiss }: { ids: string[]; xpGained?: number; onDismiss?: () => void }) {
   if (!ids.length && !xpGained) return null;
   const defs = ids.map((id) => safe(() => getAchievement(id), undefined) ?? { id, title: id.replace(/-/g, ' '), emoji: '🏅', description: '', xp: 0 });
   const title = ids.length ? (ids.length === 1 ? `New trophy: ${defs[0]!.title}!` : `${ids.length} new trophies!`) : `+${xpGained} XP!`;
   return (
-    <Banner emoji="🎉" title={title} color={colors.orange} body={xpGained && ids.length ? `+${xpGained} XP` : undefined}>
-      {defs.length ? (
-        <Row wrap gap={space.sm} style={{ marginTop: space.xs }}>
-          {defs.map((d) => <Pill key={d.id} text={`${d.emoji} ${d.title}`} color={colors.purple} />)}
-        </Row>
+    <View>
+      <Banner emoji="🎉" title={title} color={colors.orange} body={xpGained && ids.length ? `+${xpGained} XP` : undefined} style={onDismiss ? { paddingRight: space.xl + space.md } : undefined}>
+        {defs.length ? (
+          <Row wrap gap={space.sm} style={{ marginTop: space.xs }}>
+            {defs.map((d) => <Pill key={d.id} text={`${d.emoji} ${d.title}`} color={colors.purple} />)}
+          </Row>
+        ) : null}
+        {onDismiss ? (
+          <Row style={{ marginTop: space.sm }}>
+            <Button mood="play" kind="secondary" icon="👍" title="Nice!" onPress={onDismiss} />
+          </Row>
+        ) : null}
+      </Banner>
+      {onDismiss ? (
+        <Pressable
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Close celebration"
+          hitSlop={8}
+          style={({ pressed }) => ({ position: 'absolute', top: space.sm, right: space.sm, padding: 6, opacity: pressed ? 0.5 : 1 })}
+        >
+          <Text style={{ fontSize: 16, color: colors.muted }}>✕</Text>
+        </Pressable>
       ) : null}
-    </Banner>
+    </View>
   );
 }
 

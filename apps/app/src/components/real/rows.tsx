@@ -34,26 +34,30 @@ export function AccountRow({ account, onPress }: { account: FinancialAccount; on
   );
 }
 
-export function TxnRow({ txn, accountName, onDelete }: { txn: Transaction; accountName?: string; onDelete?: () => void }) {
+export function TxnRow({ txn, accountName, onDelete, onPress }: { txn: Transaction; accountName?: string; onDelete?: () => void; onPress?: () => void }) {
   const sub = [shortDate(txn.date), txn.category, accountName].filter(Boolean).join(' · ');
-  return (
+  const row = (
     <ListRow
+      onPress={onPress}
+      chevron={false}
       accessibilityLabel={`${txn.description}, ${money(txn.amountCents, { signed: true })}`}
       leading={<IconBubble emoji={CATEGORY_EMOJI[txn.category] ?? '📦'} color={txn.amountCents > 0 ? colors.green : colors.blue} size={36} />}
-      trailing={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Money cents={txn.amountCents} signed variant="label" style={{ fontSize: font.size.md }} />
-          {onDelete ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${txn.description}`} onPress={onDelete} hitSlop={8} style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.5 : 1 })}>
-              <Text style={{ color: colors.muted, fontSize: 16 }}>✕</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      }
+      trailing={<Money cents={txn.amountCents} signed variant="label" style={{ fontSize: font.size.md }} />}
     >
       <Text numberOfLines={1} style={{ fontSize: font.size.md, color: colors.ink, fontWeight: font.weight.medium }}>{txn.description || txn.category}</Text>
       <T variant="caption" numberOfLines={1}>{sub}</T>
     </ListRow>
+  );
+  if (!onDelete) return row;
+  // the delete button is a sibling of the (possibly pressable) row, never nested inside it:
+  // a button inside a button is invalid on web and unreachable for screen readers
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${txn.description}`} onPress={onDelete} hitSlop={8} style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.5 : 1 })}>
+        <Text style={{ color: colors.muted, fontSize: 16 }}>✕</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -61,16 +65,19 @@ export function GoalRow({ goal, right }: { goal: SavingsGoal; right?: ReactNode 
   const progress = goal.targetCents > 0 ? goal.savedCents / goal.targetCents : 0;
   const done = progress >= 1;
   return (
-    <View style={{ gap: space.sm, paddingVertical: space.sm }} accessible accessibilityLabel={`${goal.name}: ${money(goal.savedCents)} of ${money(goal.targetCents)} saved`}>
+    <View style={{ gap: space.sm, paddingVertical: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Text style={{ fontSize: 24 }}>{goal.emoji || '🎯'}</Text>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: font.size.md, fontWeight: font.weight.semibold, color: colors.ink }}>{goal.name}</Text>
-          <T variant="caption">
-            {money(goal.savedCents)} of {money(goal.targetCents)}{goal.targetDate ? ` · by ${shortDate(goal.targetDate)}` : ''}
-          </T>
+        {/* only the summary is grouped for screen readers; `right` (e.g. a delete button) must stay reachable */}
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessible accessibilityLabel={`${goal.name}: ${money(goal.savedCents)} of ${money(goal.targetCents)} saved`}>
+          <Text style={{ fontSize: 24 }}>{goal.emoji || '🎯'}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontSize: font.size.md, fontWeight: font.weight.semibold, color: colors.ink }}>{goal.name}</Text>
+            <T variant="caption">
+              {money(goal.savedCents)} of {money(goal.targetCents)}{goal.targetDate ? ` · by ${shortDate(goal.targetDate)}` : ''}
+            </T>
+          </View>
+          {done ? <Pill text="Reached 🎉" color={colors.green} /> : <T variant="label">{Math.floor(progress * 100)}%</T>}
         </View>
-        {done ? <Pill text="Reached 🎉" color={colors.green} /> : <T variant="label">{Math.floor(progress * 100)}%</T>}
         {right}
       </View>
       <ProgressBar value={progress} color={done ? colors.green : colors.real.accent} />

@@ -43,6 +43,8 @@ model User {
   passwordHash String?
   pinHash      String?
   xp           Int      @default(0)
+  /// bumped to invalidate every outstanding access token (password reset/change)
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
 
   settings      ChildSettings?
@@ -57,6 +59,9 @@ model User {
   lessons       LessonProgress[]
   achievements  AchievementUnlock[]
   budgets       BudgetPlan[]
+  resetTokens   PasswordResetToken[]
+  notifications Notification[]
+  kidGoals      KidGoal[]
 
   @@index([familyId])
 }
@@ -337,4 +342,46 @@ model AuditLog {
   at       DateTime @default(now())
 
   @@index([familyId, at])
+}
+
+// ---------------- batch 2 ----------------
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha-256 of the raw token; the raw token only ever lives in the emailed link
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model KidGoal {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  emoji       String
+  targetCents Int
+  achievedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
 }

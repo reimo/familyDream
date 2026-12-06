@@ -4,7 +4,8 @@ import { Button, Field, T, space } from '@familydream/ui';
 import { useAuth } from '@/lib/auth';
 import { AuthFrame } from '@/components/shell/AuthFrame';
 import { DemoHint } from '@/components/shell/DemoHint';
-import { BackLink, FormError } from '@/components/shell/Page';
+import { BackLink, FormError, TextLink } from '@/components/shell/Page';
+import { router } from 'expo-router';
 
 export default function ParentLogin() {
   const { signInParent } = useAuth();
@@ -59,6 +60,9 @@ export default function ParentLogin() {
         returnKeyType="go"
         onSubmitEditing={submit}
       />
+      <View style={{ alignItems: 'flex-end', marginTop: -space.md }}>
+        <TextLink title="Forgot password?" onPress={() => router.push('/forgot-password')} />
+      </View>
       <FormError error={error} />
       <Button title="Sign in" onPress={submit} loading={busy} disabled={!valid} />
       <DemoHint variant="parent" />

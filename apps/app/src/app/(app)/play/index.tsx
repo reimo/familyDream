@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 import { Button, Card, Pill, Row, T, colors, font, space } from '@familydream/ui';
 import type { Bucket } from '@familydream/schemas';
 import { AchievementCelebration, ActivityList, BucketCard, LevelBadge, PendingNotice } from '@/features/game/components';
-import { featureOn, useBand, useGame, useGo, useViewing, walletOf } from '@/features/game/hooks';
+import { featureOn, useBand, useCelebrateAchievements, useGame, useGo, useViewing, walletOf } from '@/features/game/hooks';
 import { Columns, Grid, NavCard, Page, QueryGate, SectionTitle, useWide } from '@/features/shared/layout';
 import { Banner } from '@/features/shared/controls';
 import { AccountButton } from '@/components/shell/AccountButton';
@@ -16,6 +16,7 @@ export default function PlayHome() {
   const go = useGo(userId);
   const band = useBand(q.data?.member);
   const { wide } = useWide();
+  const celebrate = useCelebrateAchievements(q.data?.newAchievements, !readOnly);
 
   return (
     <QueryGate loading={q.isLoading} error={q.error} onRetry={() => q.refetch()}>
@@ -60,7 +61,7 @@ export default function PlayHome() {
               </View>
             </Card>
 
-            {!readOnly ? <AchievementCelebration ids={o.newAchievements} /> : null}
+            {!readOnly ? <AchievementCelebration ids={celebrate.ids} onDismiss={celebrate.dismiss} /> : null}
             <PendingNotice count={o.pendingCount} young={young} />
 
             <Grid cols={buckets.length} phoneCols={2}>

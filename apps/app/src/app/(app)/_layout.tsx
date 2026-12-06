@@ -43,6 +43,9 @@ export default function AppLayout() {
       <Tabs.Screen name="chores" options={{ title: 'Chores', href: visible.has('chores') ? undefined : null }} />
       <Tabs.Screen name="learn" options={{ title: 'Learn', href: visible.has('learn') ? undefined : null }} />
       <Tabs.Screen name="trophies" options={{ title: 'Trophies', href: visible.has('trophies') ? undefined : null }} />
+      {/* reached from the header / sidebar; the custom tab bars only draw their own items, so these never show as tabs. (href: null would make them unreachable) */}
+      <Tabs.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Tabs.Screen name="account" options={{ title: 'Account' }} />
     </Tabs>
   );
 }

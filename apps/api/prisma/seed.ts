@@ -264,6 +264,16 @@ export async function seed(db: Db, opts: { quiet?: boolean } = {}): Promise<Seed
   const latest = await db.achievementUnlock.findFirst({ where: { userId: mia.id }, orderBy: { unlockedAt: 'desc' } });
   if (latest) await db.achievementUnlock.update({ where: { id: latest.id }, data: { seen: false } });
 
+  // Mia is saving up for headphones (progress comes from her SAVE bucket)
+  await db.kidGoal.create({ data: { userId: mia.id, name: 'Headphones', emoji: '🎧', targetCents: 12000 } });
+
+  // the scripted months wrote a long notification history; treat all but each member's newest few as read
+  const KEEP_UNREAD = 4;
+  for (const id of [alex.id, sam.id, mia.id, leo.id]) {
+    const keep = await db.notification.findMany({ where: { userId: id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: KEEP_UNREAD, select: { id: true } });
+    await db.notification.updateMany({ where: { userId: id, id: { notIn: keep.map((n) => n.id) } }, data: { readAt: new Date() } });
+  }
+
   await seedRealMoney(db, familyId);
   log(`Seeded "${family.name}" at game month ${await month()} (join code ${JOIN_CODE}).`);
   return { familyId, alexId: alex.id, samId: sam.id, miaId: mia.id, leoId: leo.id };

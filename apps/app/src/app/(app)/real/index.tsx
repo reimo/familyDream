@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { BarChart, Button, Card, Divider, EmptyState, Money, Row, Stat, T, colors, space } from '@familydream/ui';
 import { useApiQuery } from '@/lib/api';
@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { Grid, Page, QueryView, SectionHeader, Split, TextLink } from '@/components/shell/Page';
 import { AccountRow, GoalRow, TxnRow } from '@/components/real/rows';
 import { isLiability, money, monthLabel } from '@/components/real/format';
+import { goalHref, txnHref } from '@/components/real/links';
 
 export default function RealDashboard() {
   const { user } = useAuth();
@@ -76,7 +77,7 @@ export default function RealDashboard() {
                       {d.recentTransactions.length ? d.recentTransactions.slice(0, 8).map((t, i) => (
                         <View key={t.id}>
                           {i ? <Divider inset={48} /> : null}
-                          <TxnRow txn={t} accountName={accountName.get(t.accountId)} />
+                          <TxnRow txn={t} accountName={accountName.get(t.accountId)} onPress={() => router.push(txnHref(t.id))} />
                         </View>
                       )) : <EmptyState emoji="🧾" title="No transactions yet" />}
                     </Card>
@@ -97,7 +98,11 @@ export default function RealDashboard() {
                     </Card>
                     <Card>
                       <SectionHeader title="Goals" action={<TextLink title="All goals" onPress={() => router.push('/real/goals')} />} />
-                      {d.goals.length ? d.goals.map((g) => <GoalRow key={g.id} goal={g} />) : (
+                      {d.goals.length ? d.goals.map((g) => (
+                        <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`Open goal ${g.name}`} onPress={() => router.push(goalHref(g.id))} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+                          <GoalRow goal={g} />
+                        </Pressable>
+                      )) : (
                         <EmptyState emoji="🎯" title="No goals yet" body="Set a savings goal like an emergency fund." />
                       )}
                     </Card>

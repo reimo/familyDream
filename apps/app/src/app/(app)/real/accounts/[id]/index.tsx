@@ -10,6 +10,7 @@ import { errorMessage } from '@/components/shell/errors';
 import { TxnRow } from '@/components/real/rows';
 import { TransactionForm } from '@/components/real/TransactionForm';
 import { ACCOUNT_META, isLiability, money, pct, shortDate } from '@/components/real/format';
+import { importHref, txnHref } from '@/components/real/links';
 
 export default function AccountDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -61,6 +62,7 @@ export default function AccountDetail() {
           {i ? <Divider inset={48} /> : null}
           <TxnRow
             txn={t}
+            onPress={() => router.push(txnHref(t.id, account.id))}
             onDelete={() => confirmAction('Delete transaction?', `${t.description} · ${money(t.amountCents, { signed: true })}`, 'Delete', () => del.mutate({ params: { id: t.id } }))}
           />
         </View>
@@ -79,6 +81,7 @@ export default function AccountDetail() {
       actions={
         <>
           {!adding ? <Button title="Add transaction" icon="＋" onPress={() => setAdding(true)} /> : null}
+          <Button title="Import CSV" icon="📄" kind="secondary" onPress={() => router.push(importHref(account.id))} />
           <Button title="Edit" kind="secondary" onPress={() => router.push({ pathname: '/real/accounts/[id]/edit', params: { id: account.id } })} />
         </>
       }

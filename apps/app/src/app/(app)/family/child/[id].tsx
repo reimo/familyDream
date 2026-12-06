@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Feature, type ChildSettings, type Member } from '@familydream/schemas';
 import { Avatar, Button, Card, EmptyState, Field, Pill, Row, Stepper, T, ToggleRow, colors, space } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { ErrorCard, FormError, Grid, LoadingCards, Page, SectionHeader } from '@/components/shell/Page';
 import { KidLinks } from '@/components/real/KidLinks';
+import { EditMemberCard, RemoveMemberCard } from '@/components/onboarding/ManageMember';
 import { centsToInput, parseDollarsToCents, parsePercent, rateToInput } from '@/components/real/format';
 
 const FEATURE_META: Record<Feature, { label: string; emoji: string; blurb: string }> = {
@@ -145,9 +146,15 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
         <ToggleRow label="Savings withdrawals" description="Moving money out of Save" value={rules.withdrawals} onChange={(v) => setRules((r) => ({ ...r, withdrawals: v }))} />
       </Card>
 
-      <ChangePinCard member={member} />
-
       {saveBar}
+
+      <Grid columns={2}>
+        <EditMemberCard key={`edit-${member.id}`} member={member} />
+        <View style={{ gap: space.lg }}>
+          <ChangePinCard member={member} />
+          <RemoveMemberCard member={member} onRemoved={() => router.replace('/family')} />
+        </View>
+      </Grid>
     </Page>
   );
 }

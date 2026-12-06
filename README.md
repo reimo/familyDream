@@ -2,7 +2,7 @@
 
 A family money app with two modes side by side:
 
-- **Real money** (parents only): accounts, balances, income and spending, savings goals, and debts with an avalanche/snowball payoff planner. You enter data by hand in v1; the data model and a `BankProvider` interface are ready for bank linking later.
+- **Real money** (parents only): accounts, balances, income and spending, savings goals you can add money to, and debts with an avalanche/snowball payoff planner. You enter transactions by hand, edit them later, or import a CSV export from your bank (with duplicate detection and auto-categories). The data model and a `BankProvider` interface are ready for bank linking later.
 - **Virtual money** (the whole family, aimed at kids): a play-money wallet with Spend / Save / Give / Invest buckets. Parents set allowances, pay for chores, give rewards and approve requests. The game teaches:
   - compound interest on an accelerated clock
   - borrowing from a "Family Bank" with a credit score from 300 to 850
@@ -10,7 +10,9 @@ A family money app with two modes side by side:
   - budgeting
   - investing with risk
 
-  It also has 12 age-banded lessons with interactive charts, 21 achievements and 10 levels.
+  It also has 12 age-banded lessons with interactive charts, 21 achievements, 10 levels and kids' own savings goals.
+
+Everyone gets in-app **notifications** (🔔): parents hear when a kid asks for something, and kids hear when a request is approved, a chore is paid, a loan payment is missed or a trophy is won.
 
 One TypeScript codebase serves **web, iOS and Android**.
 
@@ -71,7 +73,17 @@ On the welcome screen, choose **New here? Create a family account**. You become 
 - add kids, each with a name, age, avatar and 4-digit PIN
 - optionally add a co-parent
 
-Kids under 10 start without borrowing and investing. You can change every setting later in **Family**, where you can also add kids, add parents and reset a kid's PIN at any time.
+Kids under 10 start without borrowing and investing. You can change every setting later in **Family**, where you can also add, edit or remove members and reset a kid's PIN at any time. **Family → Family data** lets you download everything as JSON or delete the family for good.
+
+**Account** (your avatar in the header or sidebar) is where you change your name, avatar and password, and sign out.
+
+### Forgot your password?
+
+Choose **Forgot password?** on the sign-in screen. Parents get an email with a single-use link that expires after 30 minutes; using it signs out every other device. Kids don't have passwords: a parent resets their PIN in **Family**.
+
+In development no email is sent. The link is printed in the API log and saved as an `.eml` file in `apps/api/.outbox/`. In production the dev mailer is never used: until you implement the `Mailer` interface in `apps/api/src/lib/mailer.ts` and register it with `setMailer`, reset emails are dropped (and never logged). The API refuses to start in production without `APP_URL`, which the links point at.
+
+Resetting or changing a password signs out every device right away, including any access token that was already issued. Removing a member does the same for them.
 
 ### Demo family (test-only credentials)
 
@@ -137,11 +149,23 @@ Key design points:
 | ![Invest](docs/screenshots/09-kid-invest.jpg) | ![Lesson: compound vs simple](docs/screenshots/10-lesson-compound-vs-simple.jpg) |
 | ![Trophies](docs/screenshots/11-kid-trophies.jpg) | ![iOS kid home](docs/screenshots/14-ios-kid-home-leo.png) |
 | ![Sign up](docs/screenshots/15-signup.jpg) | ![Family setup](docs/screenshots/16-family-setup.jpg) |
+| ![Forgot password](docs/screenshots/17-forgot-password.jpg) | ![Notifications](docs/screenshots/18-notifications.jpg) |
+| ![CSV import preview](docs/screenshots/19-csv-import.jpg) | ![Add money to a goal](docs/screenshots/20-goal-add-money.jpg) |
+| ![Family data and danger zone](docs/screenshots/21-family-data-danger-zone.jpg) | ![Account](docs/screenshots/22-account.jpg) |
+| ![Kid savings goal](docs/screenshots/23-kid-save-goals.jpg) | ![Loan quote](docs/screenshots/24-kid-borrow-quote.jpg) |
+| ![Kid notifications](docs/screenshots/25-kid-notifications.jpg) | ![iOS kid notifications](docs/screenshots/26-ios-kid-notifications.png) |
 
 ## Known limitations (v1)
 
 - Real-money data is entered by hand only; there is no bank linking yet.
 - Android builds are configured but not yet verified on an emulator.
-- No push notifications, no multi-household families, and no email verification or password reset yet.
-- Goals can be created and deleted but not edited in the UI.
+- Password-reset emails go to a dev outbox; plug in a real mail provider before launch. There is no email verification yet.
+- Notifications are in-app only (polled every 30 seconds); there are no push notifications.
+- No multi-household families.
+- Password-reset links point at the web app (`APP_URL`). Phones open them in the browser; there are no universal links / App Links yet, so `familydream://reset-password?token=…` only works when opened by hand.
+- Sign-in lockouts and reset-email limits are kept in memory, so they reset when the API restarts and aren't shared across several API instances. Behind a load balancer, set `TRUST_PROXY` (a hop count or the proxy IPs) so limits apply per client.
+- Notifications are never pruned (the list shows the newest 50).
+- CSV import handles one account per file, reads dates as US month/day, and stores imported rows with source `MANUAL`.
+- On iOS/Android, **Export data** goes through the share sheet as text and refuses very large families; export from the web app instead.
+- Deleting a family also deletes its audit log. Keep evidence of deletions elsewhere if you need it for compliance.
 - Kid privacy: kids' records hold only a first name, birth year and avatar emoji. A COPPA/GDPR-K review is needed before any public launch.

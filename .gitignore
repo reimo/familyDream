@@ -12,3 +12,7 @@ apps/app/android/
 .DS_Store
 test-results/
 playwright-report/
+
+# dev mail outbox + agent state
+apps/api/.outbox/
+.omc/

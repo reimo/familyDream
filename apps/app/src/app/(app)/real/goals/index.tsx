@@ -2,10 +2,11 @@ import { Pressable, Text } from 'react-native';
 import { router } from 'expo-router';
 import { Button, Card, EmptyState, Money, Row, Stat, T, colors, space } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
-import { Grid, Page, QueryView } from '@/components/shell/Page';
+import { Grid, Page, QueryView, TextLink } from '@/components/shell/Page';
 import { confirmAction } from '@/components/shell/AccountButton';
 import { GoalRow } from '@/components/real/rows';
 import { money } from '@/components/real/format';
+import { goalHref } from '@/components/real/links';
 
 export default function GoalsScreen() {
   const goals = useApiQuery('listGoals');
@@ -44,6 +45,7 @@ export default function GoalsScreen() {
               <Grid columns={2}>
                 {list.map((g) => (
                   <Card key={g.id} style={{ gap: space.xs }}>
+                    {/* no outer Pressable: the delete button can't nest inside another button (invalid on web) */}
                     <GoalRow
                       goal={g}
                       right={
@@ -62,6 +64,7 @@ export default function GoalsScreen() {
                       <Money cents={Math.max(0, g.targetCents - g.savedCents)} variant="caption" />
                       {g.linkedAccountId ? <T variant="caption">· Linked to {accountName.get(g.linkedAccountId) ?? 'an account'}</T> : null}
                       {g.targetDate ? <T variant="caption">· {monthlyNeeded(g.targetCents - g.savedCents, g.targetDate)}</T> : null}
+                      <TextLink title="Add money · Edit" onPress={() => router.push(goalHref(g.id))} />
                     </Row>
                   </Card>
                 ))}

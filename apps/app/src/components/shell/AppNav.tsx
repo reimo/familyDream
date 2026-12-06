@@ -5,6 +5,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Avatar, CountBadge, colors, font, radius, shadow, space } from '@familydream/ui';
 import { useAuth } from '@/lib/auth';
 import { useApiQuery } from '@/lib/api';
+import { useUnreadNotifications } from './AccountButton';
 import { SIDEBAR_WIDTH } from './layout';
 import type { NavItem } from './nav';
 
@@ -74,7 +75,10 @@ export function SideNav({ items, ...props }: BottomTabBarProps & { items: NavIte
   const { user, family, signOut, isParent } = useAuth();
   const current = props.state.routes[props.state.index]?.name;
   const pending = usePendingApprovals();
+  const unread = useUnreadNotifications();
   const onPress = useTabPress(props);
+  const onAccount = current === 'account';
+  const onBell = current === 'notifications';
   return (
     <View
       accessibilityRole="navigation"
@@ -87,13 +91,22 @@ export function SideNav({ items, ...props }: BottomTabBarProps & { items: NavIte
         <Text style={{ fontSize: font.size.lg, fontWeight: font.weight.heavy, color: colors.real.primary, letterSpacing: -0.3 }}>FamilyDream</Text>
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: colors.bg }}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`Account settings for ${user?.displayName ?? ''}`}
+        onPress={() => router.navigate('/account' as Href)}
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md,
+          backgroundColor: onAccount ? colors.real.tint : hovered ? colors.line : colors.bg, opacity: pressed ? 0.8 : 1,
+        })}
+      >
         <Avatar emoji={user?.avatar ?? '🙂'} size={40} bg={colors.surface} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ fontWeight: font.weight.bold, color: colors.ink, fontSize: font.size.md }}>{user?.displayName ?? ''}</Text>
           <Text numberOfLines={1} style={{ color: colors.muted, fontSize: font.size.xs }}>{isParent ? 'Parent' : 'Kid'} · {family?.name ?? ''}</Text>
         </View>
-      </View>
+        <Text style={{ color: colors.muted, fontSize: font.size.sm }}>⚙️</Text>
+      </Pressable>
 
       <View style={{ gap: 4 }} accessibilityRole="tablist">
         {items.map((it) => {
@@ -119,6 +132,20 @@ export function SideNav({ items, ...props }: BottomTabBarProps & { items: NavIte
             </Pressable>
           );
         })}
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: onBell }}
+          accessibilityLabel={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+          onPress={() => router.navigate('/notifications' as Href)}
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, paddingHorizontal: space.md,
+            borderRadius: radius.md, backgroundColor: onBell ? colors.real.tint : hovered ? colors.bg : 'transparent', opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Text style={{ fontSize: 18 }}>🔔</Text>
+          <Text style={{ flex: 1, fontSize: font.size.md, fontWeight: onBell ? font.weight.bold : font.weight.medium, color: onBell ? colors.real.primary : colors.inkSoft }}>Notifications</Text>
+          <CountBadge count={unread} />
+        </Pressable>
       </View>
 
       {isParent ? (

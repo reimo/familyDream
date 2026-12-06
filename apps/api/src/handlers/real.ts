@@ -6,14 +6,14 @@ import { toAccount, toGoal, toTransaction } from '../lib/mappers';
 import type { HandlerGroup } from '../types';
 import { inTx } from './util';
 
-const isLiability = (t: string) => LIABILITY_TYPES.includes(t as AccountType);
+export const isLiability = (t: string) => LIABILITY_TYPES.includes(t as AccountType);
 
 /** how a transaction changes its account balance (liabilities store the amount owed) */
-const balanceDelta = (accountType: string, amountCents: number) => (isLiability(accountType) ? -amountCents : amountCents);
+export const balanceDelta = (accountType: string, amountCents: number) => (isLiability(accountType) ? -amountCents : amountCents);
 
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
-async function ownedAccount(db: Tx, familyId: string, id: string) {
+export async function ownedAccount(db: Tx, familyId: string, id: string) {
   const a = await db.financialAccount.findUnique({ where: { id } });
   if (!a || a.familyId !== familyId) throw notFound('Account not found');
   return a;
@@ -107,9 +107,10 @@ export const realHandlers = {
   },
 
   async deleteTransaction({ db, auth, params }) {
-    const t = await db.transaction.findUnique({ where: { id: params.id ?? '' }, include: { account: true } });
-    if (!t || t.familyId !== auth.familyId) throw notFound('Transaction not found');
     await inTx(db, async (tx) => {
+      // read inside the transaction so a concurrent edit/delete can't make us reverse a stale amount
+      const t = await tx.transaction.findUnique({ where: { id: params.id ?? '' }, include: { account: true } });
+      if (!t || t.familyId !== auth.familyId) throw notFound('Transaction not found');
       await tx.transaction.delete({ where: { id: t.id } });
       await tx.financialAccount.update({ where: { id: t.accountId }, data: { balanceCents: { decrement: balanceDelta(t.account.type, t.amountCents) } } });
     });

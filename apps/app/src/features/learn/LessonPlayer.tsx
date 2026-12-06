@@ -7,7 +7,7 @@ import { Button, Card, ProgressBar, Row, T, colors, font, radius, space } from '
 import { useApiMutation } from '@/lib/api';
 import { LessonVisualView } from '../explainers';
 import { AchievementCelebration } from '../game/components';
-import { errorMessage } from '../game/hooks';
+import { errorMessage, useCelebrateAchievements } from '../game/hooks';
 import { Page, useWide } from '../shared/layout';
 import { TOPICS } from './topics';
 
@@ -26,6 +26,8 @@ export function LessonPlayer({ lesson, band, alreadyDone }: { lesson: Lesson; ba
   const [phase, setPhase] = useState<Phase>(lesson.cards.length ? { kind: 'cards', i: 0 } : { kind: 'quiz', i: 0, picked: null });
   const [correct, setCorrect] = useState(0);
   const complete = useApiMutation('completeLesson');
+  // shown right here (and marked seen), so they aren't celebrated again on the play home
+  const celebrate = useCelebrateAchievements(complete.data?.newAchievements);
   const { wide } = useWide();
   const topic = TOPICS[lesson.topic];
   const steps = lesson.cards.length + lesson.quiz.length;
@@ -151,13 +153,13 @@ export function LessonPlayer({ lesson, band, alreadyDone }: { lesson: Lesson; ba
             </View>
             {alreadyDone && complete.data.xpGained === 0 ? <T variant="caption">You already finished this one — practice makes perfect!</T> : null}
             <T variant="caption">Level {complete.data.xp.level} · {complete.data.xp.levelName}</T>
-            <View style={{ width: '100%' }}><AchievementCelebration ids={complete.data.newAchievements} /></View>
+            <View style={{ width: '100%' }}><AchievementCelebration ids={celebrate.ids} onDismiss={celebrate.dismiss} /></View>
           </View>
         ) : null}
         <Row wrap gap={space.md} style={{ justifyContent: 'center' }}>
           <Button mood="play" title="More lessons" onPress={() => (router.canGoBack() ? router.back() : router.replace('/learn' as Href))} />
           {related ? <Button mood="play" kind="secondary" title={related.label} onPress={() => router.push(related.path as Href)} /> : null}
-          <Button mood="play" kind="ghost" title="Do it again" onPress={() => { setCorrect(0); complete.reset(); setPhase(lesson.cards.length ? { kind: 'cards', i: 0 } : { kind: 'quiz', i: 0, picked: null }); }} />
+          <Button mood="play" kind="ghost" title="Do it again" onPress={() => { setCorrect(0); complete.reset(); celebrate.dismiss(); setPhase(lesson.cards.length ? { kind: 'cards', i: 0 } : { kind: 'quiz', i: 0, picked: null }); }} />
         </Row>
       </Card>
     </Page>

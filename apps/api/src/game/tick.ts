@@ -14,7 +14,7 @@ export const MAX_CATCH_UP = 12;
  * Everything posted by the tick is stamped with month m (the month that just ended);
  * snapshots record each member's SAVE balance and credit score at the end of m.
  */
-export async function advanceOneMonth(db: Db, familyId: string): Promise<P.Family> {
+export async function advanceOneMonth(db: Db, familyId: string, now: Date = new Date()): Promise<P.Family> {
   return db.$transaction(
     async (tx) => {
       const family = await tx.family.findUniqueOrThrow({ where: { id: familyId } });
@@ -65,7 +65,7 @@ export async function advanceOneMonth(db: Db, familyId: string): Promise<P.Famil
         });
         // 6. xp + achievements
         if (save > (prev?.saveBalanceCents ?? 0)) await addXp(tx, u.id, XP_REWARDS.SAVE_MONTH);
-        await evaluateFor(tx, u.id, m);
+        await evaluateFor(tx, u.id, m, now);
       }
 
       return tx.family.update({ where: { id: familyId }, data: { gameMonth: m + 1 } });
@@ -82,13 +82,13 @@ export async function catchUp(db: Db, familyId: string, now: Date = new Date()):
   const elapsed = Math.floor((now.getTime() - family.lastTickAt.getTime()) / period);
   if (elapsed <= 0) return family;
   const n = Math.min(elapsed, MAX_CATCH_UP);
-  for (let i = 0; i < n; i++) family = await advanceOneMonth(db, familyId);
+  for (let i = 0; i < n; i++) family = await advanceOneMonth(db, familyId, now);
   const lastTickAt = elapsed > MAX_CATCH_UP ? now : new Date(family.lastTickAt.getTime() + n * period);
   return db.family.update({ where: { id: familyId }, data: { lastTickAt } });
 }
 
-export async function advanceMonths(db: Db, familyId: string, months: number): Promise<P.Family> {
+export async function advanceMonths(db: Db, familyId: string, months: number, now: Date = new Date()): Promise<P.Family> {
   let family = await db.family.findUniqueOrThrow({ where: { id: familyId } });
-  for (let i = 0; i < months; i++) family = await advanceOneMonth(db, familyId);
+  for (let i = 0; i < months; i++) family = await advanceOneMonth(db, familyId, now);
   return family;
 }

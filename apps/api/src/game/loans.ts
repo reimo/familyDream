@@ -2,8 +2,10 @@ import * as finance from '@familydream/finance';
 import { XP_REWARDS } from '@familydream/game';
 import type { Tx } from '../db';
 import type * as P from '../generated/prisma/client';
+import type { LoanQuote as LoanQuoteDto } from '@familydream/schemas';
 import { badRequest, conflict } from '../lib/errors';
-import { addXp, adjustWallet, createTxn, creditFor, LATE_FEE_CENTS, type MemberConfig } from './core';
+import { notifyMemberAndParents } from '../lib/notify';
+import { addXp, adjustWallet, createTxn, creditFor, LATE_FEE_CENTS, money, type MemberConfig } from './core';
 
 export type LoanWithPayments = P.Loan & { payments: P.LoanPayment[] };
 
@@ -13,16 +15,34 @@ export interface LoanQuote {
   monthlyPaymentCents: number;
 }
 
-/** terms the Family Bank offers this member right now (credit perks applied) */
-export async function loanQuote(tx: Tx, cfg: MemberConfig, month: number, principal: number, termMonths: number): Promise<LoanQuote> {
+/** the Family Bank's current offer for this member (credit perks applied, minus debt already owed or requested) — the single source of loan terms */
+export async function loanOffer(tx: Tx, cfg: MemberConfig, month: number): Promise<LoanQuoteDto> {
   const credit = await creditFor(tx, cfg, month);
   const perks = finance.creditPerks(credit.score);
   const apr = Math.max(0, cfg.loanApr - perks.aprDiscount);
+  // the limit caps total debt: what is still owed on active loans and asked for in pending requests counts against it
+  const [active, pending] = await Promise.all([
+    tx.loan.aggregate({ where: { borrowerId: cfg.userId, status: 'ACTIVE' }, _sum: { balanceCents: true } }),
+    tx.loan.aggregate({ where: { borrowerId: cfg.userId, status: 'REQUESTED' }, _sum: { principalCents: true } }),
+  ]);
+  const owed = (active._sum.balanceCents ?? 0) + (pending._sum.principalCents ?? 0);
   return {
-    limitCents: Math.floor(cfg.loanLimitCents * perks.limitMultiplier),
+    maxPrincipalCents: Math.max(0, Math.floor(cfg.loanLimitCents * perks.limitMultiplier) - owed),
     apr: Math.round(apr * 10_000) / 10_000,
-    monthlyPaymentCents: finance.loanPayment(principal, apr, termMonths),
+    baseApr: cfg.loanApr,
+    aprDiscount: perks.aprDiscount,
+    limitMultiplier: perks.limitMultiplier,
+    creditScore: credit.score,
+    creditBand: credit.band,
+    perksLabel: perks.label,
+    needsApproval: !!cfg.rules?.loans,
   };
+}
+
+/** terms for a specific loan (credit perks applied) */
+export async function loanQuote(tx: Tx, cfg: MemberConfig, month: number, principal: number, termMonths: number): Promise<LoanQuote> {
+  const o = await loanOffer(tx, cfg, month);
+  return { limitCents: o.maxPrincipalCents, apr: o.apr, monthlyPaymentCents: finance.loanPayment(principal, o.apr, termMonths) };
 }
 
 export async function createLoan(
@@ -158,6 +178,25 @@ export async function loanMonthEnd(tx: Tx, loanId: string, m: number): Promise<v
       await tx.loanPayment.update({ where: { id: due.id }, data: { status: 'MISSED' } });
       await tx.creditEvent.create({ data: { userId: loan.borrowerId, kind: 'PAYMENT_MISSED', gameMonth: m, loanId } });
       balance += LATE_FEE_CENTS;
+      // runs once per payment: the UPCOMING → MISSED flip above is what makes re-running a month a no-op
+      const who = await tx.user.findUniqueOrThrow({ where: { id: loan.borrowerId }, select: { displayName: true, role: true, family: { select: { currency: true } } } });
+      const owed = money(due.amountDueCents - due.paidCents, who.family.currency);
+      await notifyMemberAndParents(
+        tx,
+        loan.borrowerId,
+        {
+          kind: 'LOAN_PAYMENT_MISSED',
+          title: 'Oops, a loan payment was missed ⏰',
+          body: `Your ${owed} payment for "${loan.purpose}" wasn't paid. A ${money(LATE_FEE_CENTS, who.family.currency)} late fee was added and your credit score may drop. Pay it soon!`,
+          link: '/play/borrow',
+        },
+        {
+          kind: 'LOAN_PAYMENT_MISSED',
+          title: `${who.displayName} missed a loan payment`,
+          body: `${owed} for "${loan.purpose}" was due and not paid.`,
+          link: who.role === 'CHILD' ? `/family/child/${loan.borrowerId}` : '/family',
+        },
+      );
     }
   }
   await tx.loan.update({ where: { id: loanId }, data: { balanceCents: balance } });

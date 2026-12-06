@@ -51,12 +51,31 @@ export const endpoints = {
     body: z.object({ familyCode: z.string(), userId: z.string(), pin: z.string().regex(/^\d{4,6}$/) }), response: E.AuthResponse }),
   /** create a new family with its first parent; returns a signed-in session */
   signup: ep({ method: 'POST', path: '/auth/signup', auth: 'public', body: SignupInput, response: E.AuthResponse }),
+  /** always answers ok (no account enumeration); emails a single-use reset link if the parent exists */
+  requestPasswordReset: ep({ method: 'POST', path: '/auth/password/forgot', auth: 'public',
+    body: z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email') }), response: E.Ok }),
+  resetPassword: ep({ method: 'POST', path: '/auth/password/reset', auth: 'public',
+    body: z.object({ token: z.string().min(20).max(200), password: Password }), response: E.Ok }),
   refresh: ep({ method: 'POST', path: '/auth/refresh', auth: 'public',
     body: z.object({ refreshToken: z.string() }), response: E.AuthResponse }),
   logout: ep({ method: 'POST', path: '/auth/logout', auth: 'any',
     body: z.object({ refreshToken: z.string() }), response: E.Ok }),
   me: ep({ method: 'GET', path: '/me', auth: 'any',
     response: z.object({ user: E.User, family: E.Family, settings: E.ChildSettings.nullable() }) }),
+
+  // ---------- account (self) ----------
+  changePassword: ep({ method: 'POST', path: '/account/password', auth: 'parent',
+    body: z.object({ currentPassword: z.string().min(1), newPassword: Password }), response: E.Ok }),
+  /** kids may change their avatar only; displayName is ignored for kids */
+  updateProfile: ep({ method: 'PATCH', path: '/account/profile', auth: 'any',
+    body: z.object({ displayName: Name.optional(), avatar: Avatar.optional() }), response: E.User }),
+
+  // ---------- notifications ----------
+  notifications: ep({ method: 'GET', path: '/notifications', auth: 'any',
+    query: z.object({ unreadOnly: z.enum(['true', 'false']).optional() }),
+    response: z.object({ items: z.array(E.Notification), unread: z.number().int() }) }),
+  markNotificationsRead: ep({ method: 'POST', path: '/notifications/read', auth: 'any',
+    body: z.object({ ids: z.array(z.string()).max(200).optional() }), response: E.Ok }),
 
   // ---------- family (parent) ----------
   family: ep({ method: 'GET', path: '/family', auth: 'any',
@@ -69,6 +88,14 @@ export const endpoints = {
     body: z.object({ months: z.number().int().min(1).max(12).default(1) }), response: E.Family }),
   addChild: ep({ method: 'POST', path: '/family/children', auth: 'parent', body: AddChildInput, response: E.Member }),
   addParent: ep({ method: 'POST', path: '/family/parents', auth: 'parent', body: AddParentInput, response: E.Member }),
+  updateMember: ep({ method: 'PATCH', path: '/family/members/:id', auth: 'parent',
+    body: z.object({ displayName: Name.optional(), avatar: Avatar.optional(), birthYear: z.number().int().min(1900).max(2200).optional() }), response: E.Member }),
+  removeMember: ep({ method: 'DELETE', path: '/family/members/:id', auth: 'parent', response: E.Ok }),
+  /** permanently deletes the family and every member's data; requires the caller's password */
+  deleteFamily: ep({ method: 'POST', path: '/family/delete', auth: 'parent',
+    body: z.object({ password: z.string().min(1), confirmName: z.string() }), response: E.Ok }),
+  exportFamily: ep({ method: 'GET', path: '/family/export', auth: 'parent',
+    response: z.object({ exportedAt: z.string(), version: z.literal(1), data: z.record(z.string(), z.unknown()) }) }),
   setChildPin: ep({ method: 'PUT', path: '/family/children/:id/pin', auth: 'parent', body: z.object({ pin: Pin }), response: E.Ok }),
 
   // ---------- real money (parent only) ----------
@@ -80,10 +107,16 @@ export const endpoints = {
   listTransactions: ep({ method: 'GET', path: '/real/transactions', auth: 'parent',
     query: z.object({ accountId: z.string().optional(), limit: z.coerce.number().int().max(500).optional() }), response: z.array(E.Transaction) }),
   createTransaction: ep({ method: 'POST', path: '/real/transactions', auth: 'parent', body: E.TransactionInput, response: E.Transaction }),
+  updateTransaction: ep({ method: 'PATCH', path: '/real/transactions/:id', auth: 'parent', body: E.TransactionInput.partial(), response: E.Transaction }),
+  importTransactions: ep({ method: 'POST', path: '/real/transactions/import', auth: 'parent',
+    body: z.object({ accountId: z.string(), csv: z.string().min(1).max(1_000_000), dryRun: z.boolean().default(true) }), response: E.ImportResult }),
   deleteTransaction: ep({ method: 'DELETE', path: '/real/transactions/:id', auth: 'parent', response: E.Ok }),
   listGoals: ep({ method: 'GET', path: '/real/goals', auth: 'parent', response: z.array(E.SavingsGoal) }),
   createGoal: ep({ method: 'POST', path: '/real/goals', auth: 'parent', body: E.GoalInput, response: E.SavingsGoal }),
   updateGoal: ep({ method: 'PATCH', path: '/real/goals/:id', auth: 'parent', body: E.GoalInput.partial(), response: E.SavingsGoal }),
+  /** add (positive) or withdraw (negative) money from a goal's saved amount */
+  contributeToGoal: ep({ method: 'POST', path: '/real/goals/:id/contribute', auth: 'parent',
+    body: z.object({ amountCents: E.Cents.refine((v) => v !== 0, 'Amount cannot be zero') }), response: E.SavingsGoal }),
   deleteGoal: ep({ method: 'DELETE', path: '/real/goals/:id', auth: 'parent', response: E.Ok }),
 
   // ---------- game ----------
@@ -102,6 +135,7 @@ export const endpoints = {
   listLoans: ep({ method: 'GET', path: '/game/loans', auth: 'any', query: UserIdQuery, response: z.array(E.Loan) }),
   requestLoan: ep({ method: 'POST', path: '/game/loans', auth: 'any',
     body: z.object({ principalCents: E.Cents.positive(), termMonths: z.number().int().min(1).max(24), purpose: z.string() }), response: E.Loan }),
+  loanQuote: ep({ method: 'GET', path: '/game/loans/quote', auth: 'any', query: UserIdQuery, response: E.LoanQuote }),
   payLoan: ep({ method: 'POST', path: '/game/loans/:id/pay', auth: 'any',
     body: z.object({ amountCents: E.Cents.positive() }), response: E.Loan }),
   funds: ep({ method: 'GET', path: '/game/funds', auth: 'any', response: z.array(E.FundQuote) }),
@@ -110,6 +144,13 @@ export const endpoints = {
   getBudget: ep({ method: 'GET', path: '/game/budget', auth: 'any', query: UserIdQuery,
     response: z.object({ plan: E.BudgetPlan, actual: z.array(z.object({ category: z.string(), amount: E.Cents })) }) }),
   putBudget: ep({ method: 'PUT', path: '/game/budget', auth: 'any', body: E.BudgetPlan.omit({ gameMonth: true }), response: E.BudgetPlan }),
+  listKidGoals: ep({ method: 'GET', path: '/game/goals', auth: 'any', query: UserIdQuery, response: z.array(E.KidGoal) }),
+  createKidGoal: ep({ method: 'POST', path: '/game/goals', auth: 'any',
+    body: z.object({ name: z.string().trim().min(1).max(40), emoji: Avatar, targetCents: E.Cents.positive().max(100_000_00) }), response: E.KidGoal }),
+  deleteKidGoal: ep({ method: 'DELETE', path: '/game/goals/:id', auth: 'any', response: E.Ok }),
+  /** mark the given achievement ids (or, with no ids, all of them) as seen by the caller */
+  markAchievementsSeen: ep({ method: 'POST', path: '/game/achievements/seen', auth: 'any',
+    body: z.object({ ids: z.array(z.string().max(64)).max(100).optional() }), response: E.Ok }),
   approvals: ep({ method: 'GET', path: '/game/approvals', auth: 'parent', response: z.array(E.ApprovalItem) }),
   decide: ep({ method: 'POST', path: '/game/approvals/:kind/:id', auth: 'parent',
     body: z.object({ decision: z.enum(['APPROVE', 'REJECT']) }), response: E.Ok }),

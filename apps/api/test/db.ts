@@ -4,7 +4,8 @@ import path from 'node:path';
 import { createClient } from '@libsql/client';
 import { API_ROOT } from '../src/env';
 
-export const TEMPLATE_DB = path.join(os.tmpdir(), 'familydream-api-test-template.db');
+/** one template per test run (the main vitest process sets it; workers inherit it), so parallel runs don't collide */
+export const TEMPLATE_DB = (process.env.FD_TEMPLATE_DB ??= path.join(os.tmpdir(), `familydream-api-test-template-${process.pid}.db`));
 
 /** apply every prisma/migrations/<name>/migration.sql to a fresh SQLite file */
 export async function migrateFresh(file: string): Promise<void> {

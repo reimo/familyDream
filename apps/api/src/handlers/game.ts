@@ -1,11 +1,12 @@
 import type { Bucket } from '@familydream/schemas';
 import { evaluateFor } from '../game/achievements';
 import { decide, listApprovals, payChore, spend, trade, transfer } from '../game/actions';
-import { createTxn, adjustWallet, FUND_IDS, fundHistory, loadMember, memberConfig, requireFeature } from '../game/core';
+import { createTxn, adjustWallet, FUND_IDS, fundHistory, loadMember, memberConfig, money, requireFeature } from '../game/core';
 import { createLoan, disburseLoan, payLoan } from '../game/loans';
 import { buildOverview } from '../game/overview';
 import { conflict, forbidden, notFound } from '../lib/errors';
 import { toChore, toLoan, toVirtualTxn } from '../lib/mappers';
+import { notify, notifyApprovalNeeded } from '../lib/notify';
 import type { HandlerGroup } from '../types';
 import { gameScope, resolveTargetUser } from './util';
 
@@ -34,7 +35,7 @@ export const gameHandlers = {
         if (f) requireFeature(cfg, f);
       }
       const t = await transfer(tx, cfg, family.id, family.gameMonth, body);
-      await evaluateFor(tx, auth.id, family.gameMonth);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
       return toVirtualTxn(t);
     });
   },
@@ -44,7 +45,7 @@ export const gameHandlers = {
       const cfg = memberConfig(await loadMember(tx, auth.id));
       if (body.bucket === 'GIVE') requireFeature(cfg, 'give');
       const t = await spend(tx, cfg, family.id, family.gameMonth, body);
-      await evaluateFor(tx, auth.id, family.gameMonth);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
       return toVirtualTxn(t);
     });
   },
@@ -64,7 +65,15 @@ export const gameHandlers = {
         requestedById: auth.id,
         decidedById: auth.id,
       });
-      await evaluateFor(tx, target.id, family.gameMonth);
+      if (target.id !== auth.id) {
+        await notify(tx, target.id, {
+          kind: 'REWARD',
+          title: `You got a reward of ${money(body.amountCents, family.currency)}! 🎁`,
+          body: body.memo ? `"${body.memo}" — it's in your Spend bucket.` : "It's in your Spend bucket.",
+          link: '/play',
+        });
+      }
+      await evaluateFor(tx, target.id, family.gameMonth, now);
       return toVirtualTxn(t);
     });
   },
@@ -109,9 +118,10 @@ export const gameHandlers = {
       if (auth.role === 'PARENT') {
         // a parent marking it done is the approval
         await payChore(tx, chore, family.gameMonth, auth.id);
-        await evaluateFor(tx, chore.assigneeId, family.gameMonth);
+        await evaluateFor(tx, chore.assigneeId, family.gameMonth, now);
       } else {
         await tx.chore.update({ where: { id: chore.id }, data: { status: 'DONE', doneAt: new Date() } });
+        await notifyApprovalNeeded(tx, family.id, auth.id, `Chore done: ${chore.emoji} ${chore.title} (${money(chore.rewardCents, family.currency)})`);
       }
       return toChore(await tx.chore.findUniqueOrThrow({ where: { id: chore.id } }));
     });
@@ -132,7 +142,14 @@ export const gameHandlers = {
       const loan = await createLoan(tx, cfg, family.gameMonth, body);
       if (!cfg.rules?.loans) {
         await disburseLoan(tx, loan, family.gameMonth, null);
-        await evaluateFor(tx, auth.id, family.gameMonth);
+        await evaluateFor(tx, auth.id, family.gameMonth, now);
+      } else {
+        await notifyApprovalNeeded(
+          tx,
+          family.id,
+          auth.id,
+          `Borrow ${money(loan.principalCents, family.currency)} for ${loan.purpose} (${loan.termMonths} months at ${(loan.apr * 100).toFixed(1)}%)`,
+        );
       }
       return toLoan(await tx.loan.findUniqueOrThrow({ where: { id: loan.id }, include: { payments: true } }));
     });
@@ -144,7 +161,7 @@ export const gameHandlers = {
       if (!loan || loan.borrower.familyId !== auth.familyId) throw notFound('Loan not found');
       if (loan.borrowerId !== auth.id) throw forbidden('Only the borrower can pay this loan', 'NOT_YOUR_DATA');
       await payLoan(tx, loan.id, body.amountCents, family.gameMonth, auth.id);
-      await evaluateFor(tx, auth.id, family.gameMonth);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
       return toLoan(await tx.loan.findUniqueOrThrow({ where: { id: loan.id }, include: { payments: true } }));
     });
   },
@@ -163,7 +180,7 @@ export const gameHandlers = {
       const cfg = memberConfig(await loadMember(tx, auth.id));
       requireFeature(cfg, 'invest');
       const t = await trade(tx, cfg, family.id, family.gameMonth, body);
-      await evaluateFor(tx, auth.id, family.gameMonth);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
       return toVirtualTxn(t);
     });
   },
@@ -206,7 +223,7 @@ export const gameHandlers = {
         update: { items },
         create: { userId: auth.id, gameMonth: family.gameMonth, items },
       });
-      await evaluateFor(tx, auth.id, family.gameMonth);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
       return { gameMonth: family.gameMonth, items: body.items };
     });
   },
@@ -223,7 +240,7 @@ export const gameHandlers = {
       await tx.auditLog.create({
         data: { familyId: family.id, actorId: auth.id, action: `approval.${body.decision.toLowerCase()}`, payload: JSON.stringify({ kind, id: params.id }) },
       });
-      await evaluateFor(tx, userId, family.gameMonth);
+      await evaluateFor(tx, userId, family.gameMonth, now);
       return { ok: true as const };
     });
   },

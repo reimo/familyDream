@@ -1,21 +1,26 @@
 import { useState } from 'react';
-import { TxnCategory, type TransactionInput } from '@familydream/schemas';
+import { TxnCategory, type FinancialAccount, type Transaction, type TransactionInput } from '@familydream/schemas';
 import { Button, ChipGroup, Field, Row, SegmentedControl, space } from '@familydream/ui';
 import { View } from 'react-native';
 import { FormError } from '@/components/shell/Page';
-import { CATEGORY_EMOJI, isValidISODate, parseDollarsToCents, todayISO } from './format';
+import { ACCOUNT_META, CATEGORY_EMOJI, centsToInput, isValidISODate, parseDollarsToCents, todayISO } from './format';
 
-/** Add a manual transaction to one account. Amount is typed positive; direction picks the sign. */
-export function TransactionForm({ accountId, onSubmit, submitting, error, onCancel }: {
+/**
+ * Add (or, with `initial`, edit) a transaction. Amount is typed positive; direction picks the sign.
+ * Pass `accounts` to show an account picker (used when editing, so a transaction can be moved).
+ */
+export function TransactionForm({ accountId, onSubmit, submitting, error, onCancel, initial, accounts, submitLabel = 'Add transaction' }: {
   accountId: string;
   onSubmit: (input: TransactionInput, reset: () => void) => void;
   submitting?: boolean; error?: unknown; onCancel?: () => void;
+  initial?: Transaction; accounts?: FinancialAccount[]; submitLabel?: string;
 }) {
-  const [dir, setDir] = useState<'out' | 'in'>('out');
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<TxnCategory>('Groceries');
-  const [date, setDate] = useState(todayISO());
+  const [account, setAccount] = useState(initial?.accountId ?? accountId);
+  const [dir, setDir] = useState<'out' | 'in'>(initial && initial.amountCents > 0 ? 'in' : 'out');
+  const [amount, setAmount] = useState(initial ? centsToInput(Math.abs(initial.amountCents)) : '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [category, setCategory] = useState<TxnCategory>(initial?.category ?? 'Groceries');
+  const [date, setDate] = useState(initial?.date ?? todayISO());
   const [touched, setTouched] = useState(false);
 
   const cents = parseDollarsToCents(amount);
@@ -31,14 +36,22 @@ export function TransactionForm({ accountId, onSubmit, submitting, error, onCanc
   const submit = () => {
     setTouched(true);
     if (!valid || cents == null) return;
-    onSubmit({ accountId, date, description: description.trim(), category, amountCents: dir === 'out' ? -cents : cents }, reset);
+    onSubmit({ accountId: account, date, description: description.trim(), category, amountCents: dir === 'out' ? -cents : cents }, reset);
   };
 
   return (
     <View style={{ gap: space.md }}>
+      {accounts && accounts.length > 1 ? (
+        <ChipGroup
+          label="Account"
+          value={account}
+          onChange={setAccount}
+          options={accounts.map((a) => ({ value: a.id, label: `${ACCOUNT_META[a.type].emoji} ${a.name}` }))}
+        />
+      ) : null}
       <SegmentedControl
         value={dir}
-        onChange={(v) => { setDir(v); if (v === 'in' && category !== 'Income') setCategory('Income'); if (v === 'out' && category === 'Income') setCategory('Groceries'); }}
+        onChange={(v) => { setDir(v); if (initial) return; if (v === 'in' && category !== 'Income') setCategory('Income'); if (v === 'out' && category === 'Income') setCategory('Groceries'); }}
         options={[{ value: 'out', label: '− Money out' }, { value: 'in', label: '+ Money in' }]}
       />
       <Row gap={space.md} style={{ alignItems: 'flex-start' }} wrap>
@@ -53,7 +66,7 @@ export function TransactionForm({ accountId, onSubmit, submitting, error, onCanc
       <ChipGroup label="Category" value={category} onChange={setCategory} options={TxnCategory.options.map((c) => ({ value: c, label: `${CATEGORY_EMOJI[c]} ${c}` }))} />
       <FormError error={error} />
       <Row wrap>
-        <Button title="Add transaction" onPress={submit} loading={submitting} style={{ flexGrow: 1 }} />
+        <Button title={submitLabel} onPress={submit} loading={submitting} style={{ flexGrow: 1 }} />
         {onCancel ? <Button title="Cancel" kind="ghost" onPress={onCancel} style={{ flexGrow: 1 }} /> : null}
       </Row>
     </View>

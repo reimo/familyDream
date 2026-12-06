@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import type { GameClockMode, Member } from '@familydream/schemas';
 import { Avatar, Button, Card, CountBadge, Divider, ListRow, Money, Pill, Row, SegmentedControl, Skeleton, T, colors, space } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
@@ -81,7 +81,7 @@ export default function FamilyScreen() {
                     {parents.map((m, i) => (
                       <View key={m.id}>
                         {i ? <Divider inset={56} /> : null}
-                        <MemberRow member={m} />
+                        <MemberRow member={m} onPress={() => router.push({ pathname: '/family/member/[id]', params: { id: m.id } } as Href)} />
                       </View>
                     ))}
                   </Card>
@@ -113,6 +113,14 @@ export default function FamilyScreen() {
                     <View style={{ alignSelf: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: 12, backgroundColor: colors.real.tint }}>
                       <T variant="title" color={colors.real.primary} style={{ letterSpacing: 4 }}>{family.joinCode}</T>
                     </View>
+                  </Card>
+                  <Card style={{ gap: space.sm }}>
+                    <SectionHeader title="🔒 Family data" />
+                    <T>Download everything as a file, or delete the family and all its data.</T>
+                    <Row wrap gap={space.sm}>
+                      <Button title="Export data" icon="📦" kind="secondary" onPress={() => router.push('/family/settings' as Href)} />
+                      <Button title="Danger zone" icon="⚠️" kind="ghost" onPress={() => router.push('/family/settings' as Href)} />
+                    </Row>
                   </Card>
                 </>
               }

@@ -42,9 +42,7 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
     pendingCount = t + l + c;
   }
 
-  if (unseen.length) {
-    await tx.achievementUnlock.updateMany({ where: { id: { in: unseen.map((u) => u.id) } }, data: { seen: true } });
-  }
+  // unseen achievements stay "new" until the app calls markAchievementsSeen after celebrating them
 
   const saveHistory = snaps.filter((s) => s.gameMonth < month).map((s) => ({ month: s.gameMonth, balance: s.saveBalanceCents }));
   saveHistory.push({ month, balance: wallets.SAVE }); // live point for the current month

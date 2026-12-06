@@ -16,7 +16,7 @@ import { toFamily, toSettings, toUser } from '../lib/mappers';
 import type { HandlerGroup } from '../types';
 
 export async function session(db: Tx, user: P.User & { family: P.Family }, refreshToken?: string): Promise<AuthResponse> {
-  const accessToken = await signAccessToken({ id: user.id, familyId: user.familyId, role: user.role as 'PARENT' | 'CHILD' });
+  const accessToken = await signAccessToken({ id: user.id, familyId: user.familyId, role: user.role as 'PARENT' | 'CHILD', ver: user.tokenVersion });
   return {
     accessToken,
     refreshToken: refreshToken ?? (await issueRefreshToken(db, user.id)),

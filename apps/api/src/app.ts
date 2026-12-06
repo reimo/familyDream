@@ -4,12 +4,17 @@ import type { z } from 'zod';
 import { endpoints, type EndpointDef, type EndpointName } from '@familydream/schemas';
 import type { Db } from './db';
 import { env } from './env';
+import { accountHandlers } from './handlers/account';
 import { authHandlers } from './handlers/auth';
 import { familyHandlers } from './handlers/family';
 import { gameHandlers } from './handlers/game';
+import { gameExtraHandlers } from './handlers/gameExtra';
 import { learnHandlers } from './handlers/learn';
+import { manageHandlers } from './handlers/manage';
+import { notificationsHandlers } from './handlers/notifications';
 import { onboardingHandlers } from './handlers/onboarding';
 import { realHandlers } from './handlers/real';
+import { realExtraHandlers } from './handlers/realExtra';
 import { verifyAccessToken, type AuthUser } from './lib/auth';
 import { forbidden, HttpError, unauthorized } from './lib/errors';
 import type { Ctx, Handlers } from './types';
@@ -21,6 +26,11 @@ export const handlers: Handlers = {
   ...gameHandlers,
   ...learnHandlers,
   ...onboardingHandlers,
+  ...accountHandlers,
+  ...manageHandlers,
+  ...realExtraHandlers,
+  ...gameExtraHandlers,
+  ...notificationsHandlers,
 };
 
 export interface AppOptions {
@@ -38,11 +48,17 @@ function zodMessage(err: z.ZodError): string {
   return err.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ');
 }
 
-async function authenticate(req: FastifyRequest, level: EndpointDef['auth']): Promise<AuthUser | null> {
+async function authenticate(db: Db, req: FastifyRequest, level: EndpointDef['auth']): Promise<AuthUser | null> {
   if (level === 'public') return null;
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) throw unauthorized();
   const user = await verifyAccessToken(header.slice('Bearer '.length).trim());
+  // a signed token is not enough: the member must still exist with the same family/role, and the
+  // session must not have been revoked since (removed member, password reset or change)
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { familyId: true, role: true, tokenVersion: true } });
+  if (!row || row.familyId !== user.familyId || row.role !== user.role || row.tokenVersion !== user.ver) {
+    throw unauthorized('Session expired, please sign in again', 'TOKEN_REVOKED');
+  }
   if (level === 'parent' && user.role !== 'PARENT') throw forbidden('Only parents can do that', 'PARENT_ONLY');
   return user;
 }
@@ -50,6 +66,9 @@ async function authenticate(req: FastifyRequest, level: EndpointDef['auth']): Pr
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger ?? false,
+    // CSV imports can be up to ~1 MB of text
+    bodyLimit: 2 * 1024 * 1024,
+    trustProxy: env.trustProxy,
     ajv: { customOptions: { coerceTypes: false } },
   });
   const now = opts.now ?? (() => new Date());
@@ -99,7 +118,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       method: def.method,
       url: def.path,
       handler: async (req, reply) => {
-        const auth = await authenticate(req, def.auth);
+        const auth = await authenticate(opts.db, req, def.auth);
         let body: unknown;
         if (def.body) {
           const r = def.body.safeParse(req.body ?? {});
