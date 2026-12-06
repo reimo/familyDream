@@ -1,0 +1,94 @@
+import * as finance from '@familydream/finance';
+import { XP_REWARDS } from '@familydream/game';
+import type { Db } from '../db';
+import type * as P from '../generated/prisma/client';
+import { evaluateFor } from './achievements';
+import { addXp, adjustWallet, balanceOf, createTxn, creditFor, ensureWallets, memberConfig } from './core';
+import { loanMonthEnd } from './loans';
+
+const MONTH_MS: Record<string, number> = { DAILY: 86_400_000, HOURLY: 3_600_000 };
+export const MAX_CATCH_UP = 12;
+
+/**
+ * Close game month `m` = family.gameMonth and move the family to m+1.
+ * Everything posted by the tick is stamped with month m (the month that just ended);
+ * snapshots record each member's SAVE balance and credit score at the end of m.
+ */
+export async function advanceOneMonth(db: Db, familyId: string): Promise<P.Family> {
+  return db.$transaction(
+    async (tx) => {
+      const family = await tx.family.findUniqueOrThrow({ where: { id: familyId } });
+      const m = family.gameMonth;
+      const members = await tx.user.findMany({ where: { familyId }, include: { settings: true }, orderBy: { createdAt: 'asc' } });
+
+      for (const u of members) {
+        const cfg = memberConfig(u);
+        await ensureWallets(tx, u.id);
+
+        // 1. allowance
+        if (cfg.allowanceCents > 0) {
+          const toSave = Math.round(cfg.allowanceCents * cfg.allowanceSavePercent);
+          const toSpend = cfg.allowanceCents - toSave;
+          for (const [bucket, amt] of [['SPEND', toSpend], ['SAVE', toSave]] as const) {
+            if (amt <= 0) continue;
+            await adjustWallet(tx, u.id, bucket, amt);
+            await createTxn(tx, { userId: u.id, type: 'ALLOWANCE', bucket, amountCents: amt, memo: 'Monthly allowance', status: 'POSTED', gameMonth: m });
+          }
+        }
+
+        // 2. interest on SAVE
+        const save = await balanceOf(tx, u.id, 'SAVE');
+        const interest = save > 0 ? finance.monthlyInterest(save, cfg.savingsApr) : 0;
+        if (interest > 0) {
+          await adjustWallet(tx, u.id, 'SAVE', interest);
+          await createTxn(tx, { userId: u.id, type: 'INTEREST', bucket: 'SAVE', amountCents: interest, memo: 'Savings interest', status: 'POSTED', gameMonth: m });
+        }
+
+        // 3. loans
+        const loans = await tx.loan.findMany({ where: { borrowerId: u.id, status: 'ACTIVE' }, select: { id: true } });
+        for (const l of loans) await loanMonthEnd(tx, l.id, m);
+      }
+
+      // 4. recurring chores reopen
+      await tx.chore.updateMany({ where: { familyId, recurring: true, status: 'PAID' }, data: { status: 'OPEN', doneAt: null } });
+
+      for (const u of members) {
+        const cfg = memberConfig(u);
+        // 5. snapshot
+        const save = await balanceOf(tx, u.id, 'SAVE');
+        const credit = await creditFor(tx, cfg, m);
+        const prev = await tx.monthSnapshot.findFirst({ where: { userId: u.id, gameMonth: { lt: m } }, orderBy: { gameMonth: 'desc' } });
+        await tx.monthSnapshot.upsert({
+          where: { userId_gameMonth: { userId: u.id, gameMonth: m } },
+          update: { saveBalanceCents: save, creditScore: credit.score },
+          create: { userId: u.id, gameMonth: m, saveBalanceCents: save, creditScore: credit.score },
+        });
+        // 6. xp + achievements
+        if (save > (prev?.saveBalanceCents ?? 0)) await addXp(tx, u.id, XP_REWARDS.SAVE_MONTH);
+        await evaluateFor(tx, u.id, m);
+      }
+
+      return tx.family.update({ where: { id: familyId }, data: { gameMonth: m + 1 } });
+    },
+    { timeout: 60_000, maxWait: 30_000 },
+  );
+}
+
+/** lazy clock: run any game months that elapsed in real time (capped). Call while holding the family lock. */
+export async function catchUp(db: Db, familyId: string, now: Date = new Date()): Promise<P.Family> {
+  let family = await db.family.findUniqueOrThrow({ where: { id: familyId } });
+  const period = MONTH_MS[family.gameClockMode];
+  if (!period) return family;
+  const elapsed = Math.floor((now.getTime() - family.lastTickAt.getTime()) / period);
+  if (elapsed <= 0) return family;
+  const n = Math.min(elapsed, MAX_CATCH_UP);
+  for (let i = 0; i < n; i++) family = await advanceOneMonth(db, familyId);
+  const lastTickAt = elapsed > MAX_CATCH_UP ? now : new Date(family.lastTickAt.getTime() + n * period);
+  return db.family.update({ where: { id: familyId }, data: { lastTickAt } });
+}
+
+export async function advanceMonths(db: Db, familyId: string, months: number): Promise<P.Family> {
+  let family = await db.family.findUniqueOrThrow({ where: { id: familyId } });
+  for (let i = 0; i < months; i++) family = await advanceOneMonth(db, familyId);
+  return family;
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+.expo/
+web-build/
+apps/app/ios/
+apps/app/android/
+*.db
+*.db-journal
+.env
+.DS_Store
+test-results/
+playwright-report/

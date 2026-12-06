@@ -1,0 +1,41 @@
+{
+  "name": "@familydream/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "build": "prisma generate >/dev/null && tsc -p . --noEmit",
+    "typecheck": "prisma generate >/dev/null && tsc -p . --noEmit",
+    "test": "vitest run",
+    "db:generate": "prisma generate",
+    "db:setup": "prisma generate && prisma migrate deploy && tsx prisma/seed.ts",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "prisma generate && tsx scripts/rm-db.ts && prisma migrate deploy && tsx prisma/seed.ts",
+    "db:migrate": "prisma migrate dev",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@familydream/content": "workspace:*",
+    "@familydream/finance": "workspace:*",
+    "@familydream/game": "workspace:*",
+    "@familydream/schemas": "workspace:*",
+    "@fastify/cors": "^11.4.3",
+    "@libsql/client": "^0.18.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-libsql": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.8",
+    "jose": "^6.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "prisma": "7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
