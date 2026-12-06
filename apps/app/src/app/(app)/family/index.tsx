@@ -67,8 +67,8 @@ export default function FamilyScreen() {
                   </Card>
 
                   <Card>
-                    <SectionHeader title="Kids" />
-                    {kids.length === 0 ? <T>No kids in this family yet.</T> : kids.map((m, i) => (
+                    <SectionHeader title="Kids" action={<TextLink title="+ Add a kid" onPress={() => router.push('/family/add-kid')} />} />
+                    {kids.length === 0 ? <T>No kids yet. Add one so they can start playing.</T> : kids.map((m, i) => (
                       <View key={m.id}>
                         {i ? <Divider inset={56} /> : null}
                         <MemberRow member={m} onPress={() => router.push({ pathname: '/family/child/[id]', params: { id: m.id } })} />
@@ -77,7 +77,7 @@ export default function FamilyScreen() {
                     ))}
                   </Card>
                   <Card>
-                    <SectionHeader title="Parents" />
+                    <SectionHeader title="Parents" action={<TextLink title="+ Add a parent" onPress={() => router.push('/family/add-parent')} />} />
                     {parents.map((m, i) => (
                       <View key={m.id}>
                         {i ? <Divider inset={56} /> : null}

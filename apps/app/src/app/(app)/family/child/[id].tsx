@@ -145,7 +145,36 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
         <ToggleRow label="Savings withdrawals" description="Moving money out of Save" value={rules.withdrawals} onChange={(v) => setRules((r) => ({ ...r, withdrawals: v }))} />
       </Card>
 
+      <ChangePinCard member={member} />
+
       {saveBar}
     </Page>
+  );
+}
+
+function ChangePinCard({ member }: { member: Member }) {
+  const setPin = useApiMutation('setChildPin', { invalidate: [] });
+  const [pin, setPinValue] = useState('');
+  const [done, setDone] = useState(false);
+  const valid = /^\d{4}$/.test(pin);
+  return (
+    <Card style={{ gap: space.md }}>
+      <SectionHeader title="Sign-in PIN" />
+      <T>Forgot their PIN? Set a new 4-digit one for {member.displayName}.</T>
+      <Row style={{ alignItems: 'flex-end' }} wrap>
+        <View style={{ width: 160 }}>
+          <Field label="New PIN" value={pin} onChangeText={(v) => { setDone(false); setPinValue(v.replace(/\D/g, '').slice(0, 4)); }} keyboardType="number-pad" secureTextEntry placeholder="••••" maxLength={4} accessibilityLabel={`New PIN for ${member.displayName}`} />
+        </View>
+        <Button
+          title="Change PIN"
+          kind="secondary"
+          disabled={!valid}
+          loading={setPin.isPending}
+          onPress={() => setPin.mutate({ params: { id: member.id }, body: { pin } }, { onSuccess: () => { setPinValue(''); setDone(true); } })}
+        />
+      </Row>
+      {done ? <T variant="caption" color={colors.positive}>✅ PIN updated. Tell {member.displayName} the new one.</T> : null}
+      <FormError error={setPin.error} />
+    </Card>
   );
 }

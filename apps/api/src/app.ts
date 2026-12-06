@@ -8,6 +8,7 @@ import { authHandlers } from './handlers/auth';
 import { familyHandlers } from './handlers/family';
 import { gameHandlers } from './handlers/game';
 import { learnHandlers } from './handlers/learn';
+import { onboardingHandlers } from './handlers/onboarding';
 import { realHandlers } from './handlers/real';
 import { verifyAccessToken, type AuthUser } from './lib/auth';
 import { forbidden, HttpError, unauthorized } from './lib/errors';
@@ -19,6 +20,7 @@ export const handlers: Handlers = {
   ...realHandlers,
   ...gameHandlers,
   ...learnHandlers,
+  ...onboardingHandlers,
 };
 
 export interface AppOptions {

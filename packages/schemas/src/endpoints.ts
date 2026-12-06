@@ -20,6 +20,27 @@ const ep = <T extends EndpointDef>(d: T) => d;
 
 const UserIdQuery = z.object({ userId: z.string().optional() }); // parent may view a child
 
+const Name = z.string().trim().min(1, 'Please enter a name').max(40, 'Keep it under 40 characters');
+const Avatar = z.string().trim().min(1).max(16);
+const Password = z.string().min(8, 'Use at least 8 characters').max(200);
+export const Pin = z.string().regex(/^\d{4}$/, 'PIN must be 4 digits');
+export const SignupInput = z.object({
+  familyName: z.string().trim().min(1, 'Please name your family').max(60),
+  displayName: Name,
+  email: z.string().trim().toLowerCase().email('Enter a valid email'),
+  password: Password,
+  avatar: Avatar.default('🙂'),
+  currency: z.string().length(3).toUpperCase().default('USD'),
+});
+export const AddChildInput = z.object({
+  displayName: Name,
+  /** kids aged 4–18 */
+  birthYear: z.number().int().min(1900).max(2200),
+  avatar: Avatar,
+  pin: Pin,
+});
+export const AddParentInput = z.object({ displayName: Name, email: z.string().trim().toLowerCase().email('Enter a valid email'), password: Password, avatar: Avatar });
+
 export const endpoints = {
   // ---------- auth ----------
   login: ep({ method: 'POST', path: '/auth/login', auth: 'public',
@@ -28,6 +49,8 @@ export const endpoints = {
     response: z.object({ familyName: z.string(), profiles: z.array(z.object({ id: z.string(), displayName: z.string(), avatar: z.string() })) }) }),
   pinLogin: ep({ method: 'POST', path: '/auth/pin', auth: 'public',
     body: z.object({ familyCode: z.string(), userId: z.string(), pin: z.string().regex(/^\d{4,6}$/) }), response: E.AuthResponse }),
+  /** create a new family with its first parent; returns a signed-in session */
+  signup: ep({ method: 'POST', path: '/auth/signup', auth: 'public', body: SignupInput, response: E.AuthResponse }),
   refresh: ep({ method: 'POST', path: '/auth/refresh', auth: 'public',
     body: z.object({ refreshToken: z.string() }), response: E.AuthResponse }),
   logout: ep({ method: 'POST', path: '/auth/logout', auth: 'any',
@@ -44,6 +67,9 @@ export const endpoints = {
     body: z.object({ mode: E.GameClockMode }), response: E.Family }),
   advanceMonth: ep({ method: 'POST', path: '/family/advance', auth: 'parent',
     body: z.object({ months: z.number().int().min(1).max(12).default(1) }), response: E.Family }),
+  addChild: ep({ method: 'POST', path: '/family/children', auth: 'parent', body: AddChildInput, response: E.Member }),
+  addParent: ep({ method: 'POST', path: '/family/parents', auth: 'parent', body: AddParentInput, response: E.Member }),
+  setChildPin: ep({ method: 'PUT', path: '/family/children/:id/pin', auth: 'parent', body: z.object({ pin: Pin }), response: E.Ok }),
 
   // ---------- real money (parent only) ----------
   realDashboard: ep({ method: 'GET', path: '/real/dashboard', auth: 'parent', response: E.RealDashboard }),

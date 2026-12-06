@@ -36,6 +36,9 @@ export default function Welcome() {
         <Choice emoji="🧑‍💼" title="I'm a parent" body="Sign in with your email" mood="real" onPress={() => router.push('/login')} />
         <Choice emoji="🧒" title="I'm a kid" body="Use your family code and PIN" mood="play" onPress={() => router.push('/kid')} />
       </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Create a family account" onPress={() => router.push('/signup')} style={{ alignItems: 'center', paddingVertical: space.sm }}>
+        <Text style={{ color: colors.real.accent, fontWeight: font.weight.semibold, fontSize: font.size.md }}>New here? Create a family account →</Text>
+      </Pressable>
       <DemoHint />
     </AuthFrame>
   );

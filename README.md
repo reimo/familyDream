@@ -64,6 +64,15 @@ pnpm android
 - **Physical phone (Expo Go):** set `EXPO_PUBLIC_API_URL=http://<your-mac-LAN-IP>:4300` before `pnpm dev:web` / `pnpm ios`, then scan the QR code that Expo prints.
 - **Store builds:** use EAS (`npx eas-cli build`). These are not set up yet; see next steps.
 
+### Your own family
+
+On the welcome screen, choose **New here? Create a family account**. You become the first parent and get a family code made from your family name (for example `NGUYEN`). You then land on a setup screen where you can:
+
+- add kids, each with a name, age, avatar and 4-digit PIN
+- optionally add a co-parent
+
+Kids under 10 start without borrowing and investing. You can change every setting later in **Family**, where you can also add kids, add parents and reset a kid's PIN at any time.
+
 ### Demo family (test-only credentials)
 
 | Who | How to sign in |
@@ -127,11 +136,12 @@ Key design points:
 | ![Save fast-forward](docs/screenshots/07-kid-save-fast-forward.jpg) | ![Credit score](docs/screenshots/08-kid-credit-score.jpg) |
 | ![Invest](docs/screenshots/09-kid-invest.jpg) | ![Lesson: compound vs simple](docs/screenshots/10-lesson-compound-vs-simple.jpg) |
 | ![Trophies](docs/screenshots/11-kid-trophies.jpg) | ![iOS kid home](docs/screenshots/14-ios-kid-home-leo.png) |
+| ![Sign up](docs/screenshots/15-signup.jpg) | ![Family setup](docs/screenshots/16-family-setup.jpg) |
 
 ## Known limitations (v1)
 
 - Real-money data is entered by hand only; there is no bank linking yet.
 - Android builds are configured but not yet verified on an emulator.
-- No push notifications, no multi-household families, and no account sign-up flow (the demo family comes from the seed).
+- No push notifications, no multi-household families, and no email verification or password reset yet.
 - Goals can be created and deleted but not edited in the UI.
 - Kid privacy: kids' records hold only a first name, birth year and avatar emoji. A COPPA/GDPR-K review is needed before any public launch.

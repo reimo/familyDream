@@ -15,7 +15,7 @@ import { HttpError, notFound, unauthorized } from '../lib/errors';
 import { toFamily, toSettings, toUser } from '../lib/mappers';
 import type { HandlerGroup } from '../types';
 
-async function session(db: Tx, user: P.User & { family: P.Family }, refreshToken?: string): Promise<AuthResponse> {
+export async function session(db: Tx, user: P.User & { family: P.Family }, refreshToken?: string): Promise<AuthResponse> {
   const accessToken = await signAccessToken({ id: user.id, familyId: user.familyId, role: user.role as 'PARENT' | 'CHILD' });
   return {
     accessToken,

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AuthResponse, ChildSettings, Family, User } from '@familydream/schemas';
+import type { AuthResponse, Body, ChildSettings, Family, User } from '@familydream/schemas';
 import { api, session } from './api';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -13,6 +13,10 @@ interface AuthState {
   isParent: boolean;
   signInParent: (email: string, password: string) => Promise<void>;
   signInPin: (familyCode: string, userId: string, pin: string) => Promise<void>;
+  /** create a family + first parent and sign in; sets `justSignedUp` so the app shows family setup */
+  signUp: (input: Body<'signup'>) => Promise<void>;
+  justSignedUp: boolean;
+  finishSetup: () => void;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -24,9 +28,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [family, setFamily] = useState<Family | null>(null);
   const [settings, setSettings] = useState<ChildSettings | null>(null);
+  const [justSignedUp, setJustSignedUp] = useState(false);
 
   const clear = useCallback(() => {
-    setUser(null); setFamily(null); setSettings(null); setStatus('signedOut'); qc.clear();
+    setUser(null); setFamily(null); setSettings(null); setJustSignedUp(false); setStatus('signedOut'); qc.clear();
   }, [qc]);
 
   const refreshMe = useCallback(async () => {
@@ -54,6 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status, user, family, settings, isParent: user?.role === 'PARENT',
     signInParent: async (email, password) => accept(await api.call('login', { body: { email, password } })),
     signInPin: async (familyCode, userId, pin) => accept(await api.call('pinLogin', { body: { familyCode, userId, pin } })),
+    signUp: async (input) => {
+      const r = await api.call('signup', { body: input });
+      setJustSignedUp(true);
+      await accept(r);
+    },
+    justSignedUp,
+    finishSetup: () => setJustSignedUp(false),
     signOut: async () => {
       const rt = session.refreshToken;
       if (rt) await api.call('logout', { body: { refreshToken: rt } }).catch(() => {});
@@ -61,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
     },
     refreshMe,
-  }), [status, user, family, settings, accept, clear, refreshMe]);
+  }), [status, user, family, settings, justSignedUp, accept, clear, refreshMe]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

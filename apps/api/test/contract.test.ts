@@ -116,6 +116,14 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
     await ok('advanceMonth', { token: parent, body: {} });
   });
 
+  it('onboarding', async () => {
+    const s = await ok('signup', { body: { familyName: 'The Contract Family', displayName: 'Casey', email: 'casey@contract.test', password: 'longenough' } });
+    await ok('addChild', { token: s.accessToken, body: { displayName: 'Kit', birthYear: new Date().getFullYear() - 10, avatar: '🐙', pin: '4321' } });
+    const kid = (await ok('family', { token: s.accessToken })).members.find((m: { role: string }) => m.role === 'CHILD');
+    await ok('setChildPin', { token: s.accessToken, params: { id: kid.id }, body: { pin: '9999' } });
+    await ok('addParent', { token: s.accessToken, body: { displayName: 'Robin', email: 'robin@contract.test', password: 'longenough', avatar: '🦉' } });
+  });
+
   it('covered every endpoint', () => {
     expect([...called].sort()).toEqual(Object.keys(endpoints).sort());
   });
