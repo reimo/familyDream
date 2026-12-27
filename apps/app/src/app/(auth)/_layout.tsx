@@ -10,7 +10,7 @@ export default function AuthLayout() {
   const { status, isParent, justSignedUp } = useAuth();
   const segments = useSegments() as string[];
   const screen = segments[segments.length - 1] ?? '';
-  if (status === 'loading') return <Splash />;
+  if (status === 'loading' || status === 'offline') return <Splash />;
   if (status === 'signedIn' && !OPEN_WHEN_SIGNED_IN.has(screen)) {
     return <Redirect href={isParent ? (justSignedUp ? '/family/setup' : '/real') : '/play'} />;
   }

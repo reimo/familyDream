@@ -34,8 +34,9 @@ export function AccountRow({ account, onPress }: { account: FinancialAccount; on
   );
 }
 
-export function TxnRow({ txn, accountName, onDelete, onPress }: { txn: Transaction; accountName?: string; onDelete?: () => void; onPress?: () => void }) {
-  const sub = [shortDate(txn.date), txn.category, accountName].filter(Boolean).join(' · ');
+export function TxnRow({ txn, accountName, partnerName, onDelete, onPress }: { txn: Transaction; accountName?: string; /** the other account of a linked transfer */ partnerName?: string; onDelete?: () => void; onPress?: () => void }) {
+  const partner = txn.transferId ? `${txn.amountCents < 0 ? '→' : '←'} ${partnerName ?? 'own account'}` : null;
+  const sub = [shortDate(txn.date), txn.category, accountName, partner].filter(Boolean).join(' · ');
   const row = (
     <ListRow
       onPress={onPress}
@@ -61,6 +62,9 @@ export function TxnRow({ txn, accountName, onDelete, onPress }: { txn: Transacti
   );
 }
 
+/** how much more the goals on this account claim than it really holds */
+export const goalShortfall = (g: SavingsGoal) => (g.linkedBalanceCents == null ? 0 : Math.max(0, (g.linkedGoalsCents ?? 0) - g.linkedBalanceCents));
+
 export function GoalRow({ goal, right }: { goal: SavingsGoal; right?: ReactNode }) {
   const progress = goal.targetCents > 0 ? goal.savedCents / goal.targetCents : 0;
   const done = progress >= 1;
@@ -81,6 +85,9 @@ export function GoalRow({ goal, right }: { goal: SavingsGoal; right?: ReactNode 
         {right}
       </View>
       <ProgressBar value={progress} color={done ? colors.green : colors.real.accent} />
+      {goalShortfall(goal) > 0 ? (
+        <T variant="caption" color={colors.orange}>⚠️ The linked account is {money(goalShortfall(goal))} short of what its goals say is saved.</T>
+      ) : null}
     </View>
   );
 }

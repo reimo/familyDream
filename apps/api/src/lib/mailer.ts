@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import nodemailer from 'nodemailer';
 import { env } from '../env';
 
 export interface MailMessage {
@@ -60,6 +61,19 @@ export function createDevMailer(opts: { outboxDir?: string; log?: Log } = {}): M
   };
 }
 
+/** any SMTP account works: a mail provider, or a personal mailbox with an app password */
+export function createSmtpMailer(url: string, from: string): Mailer {
+  const transport = nodemailer.createTransport(url);
+  return {
+    async send(msg) {
+      await transport.sendMail({ from, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html });
+    },
+  };
+}
+
+/** can a reset email really reach someone (or, in development, the outbox)? */
+export const mailConfigured = () => current !== null || env.isDev || !!env.smtpUrl;
+
 let current: Mailer | null = null;
 
 /**
@@ -69,13 +83,13 @@ let current: Mailer | null = null;
 function createUnconfiguredMailer(): Mailer {
   return {
     async send(msg) {
-      console.error(`[mail] no mail provider configured; dropped "${msg.subject}" (register one with setMailer)`);
+      console.error(`[mail] no mail provider configured; dropped "${msg.subject}" (set SMTP_URL and MAIL_FROM)`);
     },
   };
 }
 
 export function getMailer(): Mailer {
-  return (current ??= env.isDev ? createDevMailer() : createUnconfiguredMailer());
+  return (current ??= env.smtpUrl ? createSmtpMailer(env.smtpUrl, env.mailFrom) : env.isDev ? createDevMailer() : createUnconfiguredMailer());
 }
 
 /** swap the mailer (tests capture messages; pass null to restore the default) */

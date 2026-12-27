@@ -102,11 +102,11 @@ describe('kid goals', () => {
     expect(monthsToTarget(1000, one + 1, 100, 0.12)).toBe(2);
   });
 
-  it('create → list with progress capped at the target → delete', async () => {
+  it('create → list → delete', async () => {
     const save = await wallet(t.app, mia, 'SAVE');
     const c = await call(t.app, 'createKidGoal', { token: mia, body: { name: 'New bike', emoji: '🚲', targetCents: save + 5000 } });
     expect(c.status).toBe(200);
-    expect(c.json).toMatchObject({ userId: t.ids.mia, name: 'New bike', emoji: '🚲', progressCents: save, achievedAt: null });
+    expect(c.json).toMatchObject({ userId: t.ids.mia, name: 'New bike', emoji: '🚲', savedCents: 0, progressCents: 0, achievedAt: null });
     expect(c.json.monthsToGo).toBeGreaterThan(0);
 
     const l = await call(t.app, 'listKidGoals', { token: mia });
@@ -125,36 +125,25 @@ describe('kid goals', () => {
     expect((await call(t.app, 'listKidGoals', { token: mia })).json.some((g: { id: string }) => g.id === c.json.id)).toBe(false);
   });
 
-  it('a goal already covered is reached at once (quietly); a deposit reaches another, notified once', async () => {
-    const save = await wallet(t.app, mia, 'SAVE');
-    const easy = await call(t.app, 'createKidGoal', { token: mia, body: { name: 'Comic', emoji: '📚', targetCents: Math.max(1, save - 100) } });
-    expect(easy.json.achievedAt).not.toBeNull();
-    expect(easy.json.progressCents).toBe(easy.json.targetCents);
-    expect(easy.json.monthsToGo).toBe(0);
-
-    const goal = await call(t.app, 'createKidGoal', { token: mia, body: { name: 'Headphones', emoji: '🎧', targetCents: save + 300 } });
-    expect(goal.json.achievedAt).toBeNull();
+  it('is reached when enough is set aside, announced once, and stays reached after the money is spent', async () => {
     await call(t.app, 'reward', { token: parent, body: { userId: t.ids.mia, amountCents: 300, memo: 'goal help' } });
     await call(t.app, 'transfer', { token: mia, body: { from: 'SPEND', to: 'SAVE', amountCents: 300 } });
-    const after = (await call(t.app, 'listKidGoals', { token: mia })).json.find((g: { id: string }) => g.id === goal.json.id);
-    expect(after.achievedAt).not.toBeNull();
-    expect(after.progressCents).toBe(after.targetCents);
+    const goal = await call(t.app, 'createKidGoal', { token: mia, body: { name: 'Scarf', emoji: '🧣', targetCents: 300 } });
+    // Save holds far more than the target, but nothing is set aside yet
+    expect(goal.json).toMatchObject({ savedCents: 0, progressCents: 0, achievedAt: null });
+    const done = await call(t.app, 'allocateKidGoal', { token: mia, params: { id: goal.json.id }, body: { amountCents: 500 } });
+    // never more than the goal costs
+    expect(done.json).toMatchObject({ savedCents: 300, progressCents: 300, monthsToGo: 0 });
+    expect(done.json.achievedAt).not.toBeNull();
 
     await call(t.app, 'advanceMonth', { token: parent, body: { months: 1 } }); // the tick doesn't re-announce
-    const kid = (await call(t.app, 'notifications', { token: mia })).json.items.filter((n: { kind: string }) => n.kind === 'GOAL_REACHED');
-    expect(kid.filter((n: { title: string }) => n.title.includes('Headphones'))).toHaveLength(1);
-    // created already reached: nobody is notified about it
-    expect(kid.filter((n: { title: string }) => n.title.includes('Comic'))).toHaveLength(0);
-    const par = (await call(t.app, 'notifications', { token: parent })).json.items.filter((n: { kind: string }) => n.kind === 'GOAL_REACHED');
-    expect(par.filter((n: { body: string }) => n.body.includes('Headphones'))).toHaveLength(1);
-    expect(par.filter((n: { body: string }) => n.body.includes('Comic'))).toHaveLength(0);
+    const named = (r: { json: { items: { kind: string; title: string; body: string }[] } }) =>
+      r.json.items.filter((n) => n.kind === 'GOAL_REACHED' && `${n.title} ${n.body}`.includes('Scarf'));
+    expect(named(await call(t.app, 'notifications', { token: mia }))).toHaveLength(1);
+    expect(named(await call(t.app, 'notifications', { token: parent }))).toHaveLength(1);
 
-    // a reached goal stays at 100% even after SAVE drops
-    const saveNow = await wallet(t.app, mia, 'SAVE');
-    await t.db.wallet.update({ where: { userId_bucket: { userId: t.ids.mia, bucket: 'SAVE' } }, data: { balanceCents: 0 } });
-    const dropped = (await call(t.app, 'listKidGoals', { token: mia })).json.find((g: { id: string }) => g.id === goal.json.id);
-    expect(dropped).toMatchObject({ progressCents: dropped.targetCents, monthsToGo: 0 });
-    await t.db.wallet.update({ where: { userId_bucket: { userId: t.ids.mia, bucket: 'SAVE' } }, data: { balanceCents: saveNow } });
+    const freed = await call(t.app, 'allocateKidGoal', { token: mia, params: { id: goal.json.id }, body: { amountCents: -300 } });
+    expect(freed.json).toMatchObject({ savedCents: 0, progressCents: 300, monthsToGo: 0 });
   });
 
   it('a parent can delete a goal of a kid in the family', async () => {

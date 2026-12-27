@@ -9,4 +9,5 @@ export const txnHref = (id: string, accountId?: string) =>
   ({ pathname: '/real/transactions/[id]', params: accountId ? { id, accountId } : { id } }) as unknown as Href;
 export const importHref = (accountId?: string) =>
   ({ pathname: '/real/import', params: accountId ? { accountId } : {} }) as unknown as Href;
+export const transferHref = (from?: string) => ({ pathname: '/real/transfer', params: from ? { from } : {} }) as unknown as Href;
 export const accountHref = (id: string) => ({ pathname: '/real/accounts/[id]', params: { id } }) as Href;

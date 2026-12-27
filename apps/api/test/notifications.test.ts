@@ -30,6 +30,8 @@ const fresh = async (token: string, before: { items: N[] }) => {
 
 describe('notifications', () => {
   it('a kid request that needs approval notifies every parent, and the decision notifies the kid', async () => {
+    // the demo data already has a request waiting, and that money can't be used twice
+    await call(t.app, 'reward', { token: alex, body: { userId: t.ids.mia, amountCents: 3000, memo: 'Top up' } });
     const [a0, s0, m0] = [await list(alex), await list(sam), await list(mia)];
     const r = await call(t.app, 'spend', { token: mia, body: { bucket: 'SPEND', amountCents: 2100, category: 'Toys', memo: 'Lego' } });
     expect(r.json.status).toBe('PENDING');

@@ -1,30 +1,14 @@
 import { LIABILITY_TYPES, type AccountType, type TxnCategory } from '@familydream/schemas';
-import { colors } from '@familydream/ui';
+import { amountToInput, colors, formatAmount, moneySymbol, parseMoney, toUnits } from '@familydream/ui';
 
-/**
- * Parse a user-typed dollar amount into integer cents without float math.
- * Accepts "$1,234.5", "12", ".99", "-3.10". Returns null when invalid or more than 2 decimals.
- */
+/** Parse a typed amount into the currency's smallest unit; null when it isn't one. See parseMoney in finance. */
 export function parseDollarsToCents(input: string, { allowNegative = false } = {}): number | null {
-  const s = input.replace(/[\s,$]/g, '');
-  if (!s) return null;
-  const m = /^(-)?(\d*)(?:\.(\d{0,2}))?$/.exec(s);
-  if (!m) return null;
-  const [, neg, whole = '', frac = ''] = m;
-  if (!whole && !frac) return null;
-  if (neg && !allowNegative) return null;
-  if (whole.length > 11) return null; // > $99 billion: almost certainly a typo
-  const cents = Number(whole || '0') * 100 + Number(frac.padEnd(2, '0'));
-  return neg ? -cents : cents;
+  const cents = parseMoney(input);
+  return cents != null && cents < 0 && !allowNegative ? null : cents;
 }
 
-/** cents → "1234.50" for pre-filling inputs */
-export function centsToInput(cents: number | null | undefined): string {
-  if (cents == null) return '';
-  const neg = cents < 0;
-  const a = Math.abs(cents);
-  return `${neg ? '-' : ''}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
-}
+/** amount → "1234.50" ("1234" in yen) for pre-filling inputs */
+export const centsToInput = (cents: number | null | undefined): string => (cents == null ? '' : amountToInput(cents));
 
 /** "5.25" (percent) → 0.0525. Returns null when invalid or out of [0, max]. */
 export function parsePercent(input: string, max = 100): number | null {
@@ -42,11 +26,11 @@ export function rateToInput(rate: number | null | undefined): string {
 export const pct = (r: number | null | undefined, digits = 2) =>
   r == null ? '—' : `${(r * 100).toFixed(digits).replace(/\.?0+$/, '')}%`;
 
-export function money(cents: number, opts: { compact?: boolean; signed?: boolean; currency?: string } = {}): string {
-  const a = Math.abs(cents) / 100;
+export function money(cents: number, opts: { compact?: boolean; signed?: boolean } = {}): string {
+  const a = toUnits(Math.abs(cents));
   const body = opts.compact && a >= 10_000
-    ? `$${a >= 1_000_000 ? `${(a / 1_000_000).toFixed(1)}M` : `${Math.round(a / 1000)}K`}`
-    : a.toLocaleString('en-US', { style: 'currency', currency: opts.currency ?? 'USD', minimumFractionDigits: opts.compact ? 0 : 2, maximumFractionDigits: opts.compact ? 0 : 2 });
+    ? `${moneySymbol()}${a >= 1_000_000 ? `${(a / 1_000_000).toFixed(1)}M` : `${Math.round(a / 1000)}K`}`
+    : formatAmount(cents, opts.compact ? 0 : undefined);
   const sign = cents < 0 ? '−' : opts.signed && cents > 0 ? '+' : '';
   return `${sign}${body}`;
 }
@@ -66,7 +50,7 @@ export const ACCOUNT_META: Record<AccountType, { label: string; emoji: string; c
 
 export const CATEGORY_EMOJI: Record<TxnCategory, string> = {
   Income: '💰', Housing: '🏠', Utilities: '💡', Groceries: '🛒', Dining: '🍽️', Transport: '🚗', Health: '🩺',
-  Kids: '🧸', Entertainment: '🎬', Shopping: '🛍️', 'Debt Payment': '💳', Savings: '🐖', Other: '📦',
+  Kids: '🧸', Entertainment: '🎬', Shopping: '🛍️', 'Debt Payment': '💳', Savings: '🐖', Transfer: '🔁', Other: '📦',
 };
 
 export function todayISO(): string {

@@ -1,7 +1,7 @@
 import type { Notification, NotificationKind } from '@familydream/schemas';
 import type * as P from '../generated/prisma/client';
 import { withLock } from '../lib/lock';
-import { catchUp } from '../game/tick';
+import { catchUp, markSeen } from '../game/tick';
 import type { HandlerGroup } from '../types';
 
 const LIST_LIMIT = 50;
@@ -22,7 +22,7 @@ export function toNotification(n: P.Notification): Notification {
 export const notificationsHandlers = {
   async notifications({ db, auth, query, now }) {
     // run the lazy game clock first so notifications from elapsed months (missed payments, trophies) show up now
-    await withLock(auth.familyId, () => catchUp(db, auth.familyId, now));
+    await withLock(auth.familyId, async () => markSeen(db, await catchUp(db, auth.familyId, now)));
     const where = { userId: auth.id, ...(query.unreadOnly === 'true' ? { readAt: null } : {}) };
     const [rows, unread] = await Promise.all([
       db.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: LIST_LIMIT }),

@@ -5,6 +5,7 @@ import { useApiQuery } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Grid, Page, QueryView, SectionHeader, Split, TextLink } from '@/components/shell/Page';
 import { AccountRow, GoalRow, TxnRow } from '@/components/real/rows';
+import { TransferSuggestions } from '@/components/real/transfers';
 import { isLiability, money, monthLabel } from '@/components/real/format';
 import { goalHref, txnHref } from '@/components/real/links';
 
@@ -60,6 +61,7 @@ export default function RealDashboard() {
               <Split
                 left={
                   <>
+                    <TransferSuggestions />
                     <Card>
                       <SectionHeader title="Cash flow · 6 months" />
                       {d.cashFlowHistory.length ? (
@@ -77,7 +79,7 @@ export default function RealDashboard() {
                       {d.recentTransactions.length ? d.recentTransactions.slice(0, 8).map((t, i) => (
                         <View key={t.id}>
                           {i ? <Divider inset={48} /> : null}
-                          <TxnRow txn={t} accountName={accountName.get(t.accountId)} onPress={() => router.push(txnHref(t.id))} />
+                          <TxnRow txn={t} accountName={accountName.get(t.accountId)} partnerName={accountName.get(t.transferAccountId ?? '')} onPress={() => router.push(txnHref(t.id))} />
                         </View>
                       )) : <EmptyState emoji="🧾" title="No transactions yet" />}
                     </Card>

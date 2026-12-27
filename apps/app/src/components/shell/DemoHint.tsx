@@ -1,8 +1,11 @@
 import { View } from 'react-native';
+import { useApiQuery } from '@/lib/api';
 import { T, colors, radius, space } from '@familydream/ui';
 
-/** Small box with the seeded demo credentials (test-only values from the README / seed). */
+/** Small box with the seeded demo credentials (test-only values from the README / seed); the server turns it off outside development. */
 export function DemoHint({ variant = 'all' }: { variant?: 'all' | 'parent' | 'kid' }) {
+  const config = useApiQuery('config');
+  if (!config.data?.demo) return null;
   return (
     <View
       accessibilityLabel="Demo family sign-in details"

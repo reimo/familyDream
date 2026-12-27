@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { getFund } from '@familydream/finance';
 import type { FundQuote, GameOverview, Holding } from '@familydream/schemas';
-import { Button, Card, LineChart, Pill, Row, SegmentedControl, T, colors, space } from '@familydream/ui';
+import { Button, Card, LineChart, Pill, Row, SegmentedControl, T, colors, space, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { ExplainerBoundary, InvestingFan } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
@@ -70,7 +70,7 @@ export default function InvestScreen() {
                 <SectionTitle emoji="🌈">Range of outcomes</SectionTitle>
                 <T>{say(band, { young: 'Nobody knows the future! The shaded area shows what might happen.', mid: 'We ran hundreds of pretend futures. The shaded band is where most of them landed.', teen: 'Simulated outcomes: the band is the 10th–90th percentile, the line the median.' })}</T>
                 <ExplainerBoundary>
-                  <InvestingFan band={band} start={invested || cash || 10000} />
+                  <InvestingFan band={band} start={invested || cash || scaled(10000)} />
                 </ExplainerBoundary>
               </Card>
             </Columns>

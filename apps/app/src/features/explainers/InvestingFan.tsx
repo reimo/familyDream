@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { outcomeRange, type FanPoint } from '@familydream/finance';
-import { LineChart, Row, T, colors, space } from '@familydream/ui';
+import { LineChart, Row, T, colors, space, scaled } from '@familydream/ui';
 import { ChartFallback, Takeaway } from '../shared/layout';
 import { ChipSelect, PlayStepper } from '../shared/controls';
 import { FUND_FALLBACK, RISK_COLOR, fmt, safe, say } from '../shared/util';
@@ -9,9 +9,9 @@ import type { ExplainerProps } from './types';
 
 type FundId = keyof typeof FUND_FALLBACK;
 
-export function InvestingFan({ band, compact, start: s0 = 10000, fund: f0 = 'index' }: ExplainerProps & { start?: number; fund?: FundId }) {
+export function InvestingFan({ band, compact, start: s0 = scaled(10000), fund: f0 = 'index' }: ExplainerProps & { start?: number; fund?: FundId }) {
   const [fund, setFund] = useState<FundId>(f0);
-  const [start, setStart] = useState(Math.max(1000, Math.round(s0 / 1000) * 1000));
+  const [start, setStart] = useState(Math.max(scaled(1000), Math.round(s0 / scaled(1000)) * scaled(1000)));
   const [years, setYears] = useState(5);
   const months = years * 12;
   const fan = useMemo(() => safe<FanPoint[]>(() => outcomeRange(fund, start, months, 300, 'fan'), []), [fund, start, months]);
@@ -30,7 +30,7 @@ export function InvestingFan({ band, compact, start: s0 = 10000, fund: f0 = 'ind
         options={(Object.keys(FUND_FALLBACK) as FundId[]).map((id) => ({ value: id, label: `${FUND_FALLBACK[id].emoji} ${FUND_FALLBACK[id].name}`, color: RISK_COLOR[FUND_FALLBACK[id].risk] }))}
       />
       <Row wrap gap={space.md}>
-        <PlayStepper label="Invest" value={start} onChange={setStart} min={1000} max={500000} step={(v, d) => ((d === 1 ? v : v - 1) < 10000 ? 1000 : 10000)} format={(v) => fmt(v, { noCents: true })} />
+        <PlayStepper label="Invest" value={start} onChange={setStart} min={scaled(1000)} max={scaled(500000)} step={(v, d) => ((d === 1 ? v : v - 1) < scaled(10000) ? scaled(1000) : scaled(10000))} format={(v) => fmt(v, { noCents: true })} />
         <ChipSelect label="Wait" value={years} onChange={setYears} options={[1, 3, 5, 10].map((y) => ({ value: y, label: `${y} yr` }))} style={{ flex: 1, minWidth: 180 }} />
       </Row>
       {pts.length > 1 && end ? (

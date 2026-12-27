@@ -206,6 +206,11 @@ describe('CSV parsing', () => {
     expect(categorize('Corner Café', -900)).toBe('Dining');
     expect(categorize('Mystery merchant', -100)).toBe('Other');
     expect(categorize('Mystery merchant', 100)).toBe('Income');
+    expect(categorize('Transfer to High-Yield Savings', -50000)).toBe('Transfer');
+    expect(categorize('ONLINE TRANSFER FROM CHK 1234', 50000)).toBe('Transfer');
+    expect(categorize('Payment Thank You', 30000, 'CREDIT_CARD')).toBe('Transfer');
+    // paying a person is spending, not a move between own accounts
+    expect(categorize('Zelle transfer to John', -5000)).toBe('Other');
   });
 });
 
@@ -283,7 +288,7 @@ describe('importTransactions', () => {
       body: { accountId: card, dryRun: false, csv: 'Transaction Date,Name,Debit,Credit\n11/01/2026,Target,25.00,\n11/02/2026,Payment Thank You,,10.00\n' },
     });
     expect(r.json.imported).toBe(2);
-    expect(r.json.rows.map((x: { category: string }) => x.category)).toEqual(['Shopping', 'Debt Payment']);
+    expect(r.json.rows.map((x: { category: string }) => x.category)).toEqual(['Shopping', 'Transfer']);
     expect(await balance(card)).toBe(1_000 + 2_500 - 1_000);
   });
 

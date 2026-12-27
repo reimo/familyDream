@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ruleOf72, yearsToDouble } from '@familydream/finance';
-import { BarChart, T, colors, space } from '@familydream/ui';
+import { BarChart, T, colors, space, scaled } from '@familydream/ui';
 import { Takeaway } from '../shared/layout';
 import { ChipSelect } from '../shared/controls';
 import { fmt, safe, say } from '../shared/util';
@@ -9,7 +9,7 @@ import type { ExplainerProps } from './types';
 
 const RATES = [0.02, 0.04, 0.06, 0.08, 0.12];
 
-export function RuleOf72({ band, compact, start = 10000 }: ExplainerProps & { start?: number }) {
+export function RuleOf72({ band, compact, start = scaled(10000) }: ExplainerProps & { start?: number }) {
   const [rate, setRate] = useState(0.06);
   const quick = safe(() => ruleOf72(rate), 72 / (rate * 100));
   const exact = safe(() => yearsToDouble(rate, 12), Math.log(2) / (12 * Math.log(1 + rate / 12)));

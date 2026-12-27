@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import type { FinancialAccount } from '@familydream/schemas';
 import { debtPayoffPlan, fixedPaymentPayoff, minimumPaymentPayoff, type DebtInput, type DebtPlanResult, type PayoffResult } from '@familydream/finance';
-import { Button, Card, ChipGroup, Divider, EmptyState, LineChart, Pill, Row, Stat, Stepper, T, ToggleRow, colors, space } from '@familydream/ui';
+import { Button, Card, ChipGroup, Divider, EmptyState, LineChart, Pill, Row, Stat, Stepper, T, ToggleRow, colors, space, formatShort, scaled } from '@familydream/ui';
 import { useApiQuery } from '@/lib/api';
 import { ErrorCard, Grid, LoadingCards, Page, SectionHeader, Split } from '@/components/shell/Page';
 import { AccountRow } from '@/components/real/rows';
@@ -11,7 +11,7 @@ import { isLiability, money, pct } from '@/components/real/format';
 import { alignSeries, durationText } from '@/components/real/charts';
 
 const MIN_PCT = 0.03; // typical card minimum: ~3% of balance…
-const MIN_FLOOR = 2500; // …or $25, whichever is more
+const MIN_FLOOR = 2500; // US cents // …or $25, whichever is more
 const MAX_MONTHS = 600;
 
 function safe<T>(fn: () => T): T | null {
@@ -19,11 +19,11 @@ function safe<T>(fn: () => T): T | null {
 }
 
 /** a debt's minimum payment: stored value, else the card-style rule */
-const minFor = (a: FinancialAccount) => a.minPaymentCents ?? Math.max(MIN_FLOOR, Math.round(a.balanceCents * MIN_PCT));
+const minFor = (a: FinancialAccount) => a.minPaymentCents ?? Math.max(scaled(MIN_FLOOR), Math.round(a.balanceCents * MIN_PCT));
 
 export default function DebtsScreen() {
   const q = useApiQuery('listAccounts');
-  const [extra, setExtra] = useState(10000);
+  const [extra, setExtra] = useState(() => scaled(10000));
   const [includeMortgage, setIncludeMortgage] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
 
@@ -50,7 +50,7 @@ export default function DebtsScreen() {
     const fixed = minFor(focus) + extra;
     return {
       fixed,
-      minOnly: safe(() => minimumPaymentPayoff(focus.balanceCents, apr, MIN_PCT, MIN_FLOOR, MAX_MONTHS)),
+      minOnly: safe(() => minimumPaymentPayoff(focus.balanceCents, apr, MIN_PCT, scaled(MIN_FLOOR), MAX_MONTHS)),
       fixedPlan: safe(() => fixedPaymentPayoff(focus.balanceCents, apr, fixed, MAX_MONTHS)),
     };
   }, [focus, extra]);
@@ -94,11 +94,11 @@ export default function DebtsScreen() {
               <>
                 <Card style={{ gap: space.md }}>
                   <SectionHeader title="Extra per month" />
-                  <Stepper label="Extra payment per month" value={extra} onChange={setExtra} step={2500} min={0} max={500000} format={(v) => money(v, { compact: false }).replace('.00', '')} />
+                  <Stepper label="Extra payment per month" value={extra} onChange={setExtra} step={scaled(2500)} min={0} max={scaled(500000)} format={formatShort} />
                   <ChipGroup
                     value={String(extra)}
                     onChange={(v) => setExtra(Number(v))}
-                    options={[0, 5000, 10000, 25000, 50000].map((c) => ({ value: String(c), label: c ? `+${money(c).replace('.00', '')}` : 'None' }))}
+                    options={[0, 5000, 10000, 25000, 50000].map(scaled).map((c) => ({ value: String(c), label: c ? `+${formatShort(c)}` : 'None' }))}
                   />
                   <T variant="caption">On top of {money(totalMin)} in minimums. Freed-up minimums roll into the next debt.</T>
                   {hasMortgage ? (

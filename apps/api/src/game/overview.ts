@@ -4,7 +4,7 @@ import type { Tx } from '../db';
 import type * as P from '../generated/prisma/client';
 import { toLoan, toMember, toVirtualTxn } from '../lib/mappers';
 import { listApprovals } from './actions';
-import { BUCKETS, creditFor, ensureWallets, fundPrice, memberConfig, type FundIdT, type UserWithSettings } from './core';
+import { BUCKETS, creditFor, ensureWallets, fundPrice, memberConfig, reserved as reservedIn, type FundIdT, type UserWithSettings } from './core';
 
 export async function holdingsFor(tx: Tx, userId: string, familyId: string, month: number) {
   const rows = await tx.holding.findMany({ where: { userId, units: { gt: 0 } }, orderBy: { fundId: 'asc' } });
@@ -20,7 +20,7 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
   const month = family.gameMonth;
   const cfg = memberConfig(user);
   const wallets = await ensureWallets(tx, user.id);
-  const [interest, snaps, credit, loans, holdings, recent, unseen] = await Promise.all([
+  const [interest, snaps, credit, loans, holdings, recent, unseen, reserved] = await Promise.all([
     tx.virtualTxn.aggregate({ where: { userId: user.id, status: 'POSTED', type: 'INTEREST' }, _sum: { amountCents: true } }),
     tx.monthSnapshot.findMany({ where: { userId: user.id }, orderBy: { gameMonth: 'asc' } }),
     creditFor(tx, cfg, month),
@@ -28,6 +28,7 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
     holdingsFor(tx, user.id, family.id, month),
     tx.virtualTxn.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 10 }),
     tx.achievementUnlock.findMany({ where: { userId: user.id, seen: false }, orderBy: { unlockedAt: 'asc' } }),
+    reservedIn(tx, user.id, 'SPEND'),
   ]);
 
   let pendingCount: number;
@@ -54,6 +55,8 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
     wallets: BUCKETS.map((bucket) => ({ bucket, balanceCents: wallets[bucket] })),
     totalCents: BUCKETS.reduce((s, b) => s + wallets[b], 0) + holdingsValue,
     savingsApr: cfg.savingsApr,
+    savingsCapCents: cfg.savingsCapCents,
+    spendAvailableCents: Math.max(0, wallets.SPEND - reserved),
     interestEarnedCents: interest._sum.amountCents ?? 0,
     saveHistory,
     xp: xpState(user.xp),

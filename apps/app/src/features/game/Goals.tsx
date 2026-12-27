@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { KidGoal } from '@familydream/schemas';
-import { Button, ChipGroup, EmptyState, Field, Pill, ProgressBar, Row, T, colors, font, space } from '@familydream/ui';
+import { Button, ChipGroup, EmptyState, Field, Pill, ProgressBar, Row, T, colors, font, space, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { AmountInput, SectionTitle } from '../shared/layout';
 import { fmt, parseDollars } from '../shared/util';
@@ -17,13 +17,14 @@ function monthsText(g: KidGoal): string {
   return `About ${g.monthsToGo} game month${g.monthsToGo === 1 ? '' : 's'} to go`;
 }
 
-/** savings goals on the Save screen: progress vs the SAVE balance, months to go, add/delete */
-export function KidGoals({ userId, readOnly }: { userId?: string; readOnly: boolean }) {
+/** savings goals on the Save screen: SAVE money set aside per goal, months to go, add/delete */
+export function KidGoals({ userId, readOnly, saveCents }: { userId?: string; readOnly: boolean; saveCents: number }) {
   const q = useApiQuery('listKidGoals', userId ? { query: { userId } } : {});
   const del = useApiMutation('deleteKidGoal', { invalidate: ['listKidGoals'] });
   const [adding, setAdding] = useState(false);
   const goals = q.data ?? [];
   const active = goals.filter((g) => !g.achievedAt).length;
+  const free = Math.max(0, saveCents - goals.reduce((s, g) => s + g.savedCents, 0));
 
   return (
     <View style={{ gap: space.md }}>
@@ -38,10 +39,18 @@ export function KidGoals({ userId, readOnly }: { userId?: string; readOnly: bool
       {!q.isLoading && !goals.length && !adding ? (
         <EmptyState emoji="🎯" title="No goals yet" body={readOnly ? 'No savings goals set yet.' : 'What are you saving for? Set a goal and watch the bar fill up.'} />
       ) : null}
+      {goals.length ? (
+        <T variant="caption">
+          {free > 0
+            ? `${fmt(free)} in Save isn't set aside for a goal yet.${readOnly ? '' : ' Pick a goal and put it to work!'}`
+            : 'All your Save money is set aside for goals.'}
+        </T>
+      ) : null}
       {goals.map((g) => (
         <GoalRow
           key={g.id}
           g={g}
+          free={free}
           onDelete={readOnly ? undefined : () => del.mutate({ params: { id: g.id } })}
           deleting={del.isPending && del.variables?.params?.id === g.id}
         />
@@ -56,7 +65,7 @@ export function KidGoals({ userId, readOnly }: { userId?: string; readOnly: bool
 const CONFIRM_MS = 3000;
 
 /** onDelete omitted = read-only (a parent viewing a kid's goals) */
-function GoalRow({ g, onDelete, deleting }: { g: KidGoal; onDelete?: () => void; deleting: boolean }) {
+function GoalRow({ g, free, onDelete, deleting }: { g: KidGoal; free: number; onDelete?: () => void; deleting: boolean }) {
   const done = !!g.achievedAt;
   // two taps to delete: the first turns ✕ into "Delete?" for a few seconds
   const [confirming, setConfirming] = useState(false);
@@ -102,6 +111,45 @@ function GoalRow({ g, onDelete, deleting }: { g: KidGoal; onDelete?: () => void;
         <T variant="caption">{fmt(g.progressCents)} of {fmt(g.targetCents)} · {Math.round(Math.min(1, ratio) * 100)}%</T>
         <T variant="caption" color={done ? colors.green : colors.inkSoft}>{monthsText(g)}</T>
       </Row>
+      {onDelete ? <GoalMoney g={g} free={free} /> : null}
+    </View>
+  );
+}
+
+/** set Save money aside for one goal, or free it again; the money itself stays in Save and keeps earning */
+function GoalMoney({ g, free }: { g: KidGoal; free: number }) {
+  const [mode, setMode] = useState<'in' | 'out' | null>(null);
+  const [amount, setAmount] = useState('');
+  const move = useApiMutation('allocateKidGoal', { invalidate: ['listKidGoals', 'gameOverview', 'learnProgress', 'notifications'] });
+  const max = mode === 'out' ? g.savedCents : Math.min(free, g.targetCents - g.savedCents);
+  const cents = parseDollars(amount);
+  const canAdd = !g.achievedAt && free > 0 && g.savedCents < g.targetCents;
+  const close = () => { setMode(null); setAmount(''); move.reset(); };
+
+  if (!mode) {
+    if (!canAdd && g.savedCents <= 0) return null;
+    return (
+      <Row wrap gap={space.sm}>
+        {canAdd ? <Button mood="play" kind="secondary" icon="➕" title="Put money in" accessibilityLabel={`Put money in ${g.name}`} onPress={() => setMode('in')} /> : null}
+        {g.savedCents > 0 ? <Button mood="play" kind="ghost" title="Take out" accessibilityLabel={`Take money out of ${g.name}`} onPress={() => setMode('out')} /> : null}
+      </Row>
+    );
+  }
+  return (
+    <View style={{ gap: space.sm }}>
+      <AmountInput value={amount} onChange={setAmount} label={mode === 'in' ? 'Put in how much?' : 'Take out how much?'} max={max} quick={[100, 500, 1000].map(scaled).filter((q) => q <= max)} />
+      {mode === 'out' ? <T variant="caption">It stays in Save, ready for another goal.</T> : null}
+      {move.error ? <T variant="caption" color={colors.negative}>{errorMessage(move.error)}</T> : null}
+      <Row wrap gap={space.sm}>
+        <Button
+          mood="play"
+          title={mode === 'in' ? 'Put it in' : 'Take it out'}
+          disabled={!cents || cents > max}
+          loading={move.isPending}
+          onPress={() => cents && move.mutate({ params: { id: g.id }, body: { amountCents: mode === 'in' ? cents : -cents } }, { onSuccess: close })}
+        />
+        <Button mood="play" kind="ghost" title="Cancel" onPress={close} />
+      </Row>
     </View>
   );
 }
@@ -117,7 +165,7 @@ function NewGoalForm({ onDone }: { onDone: () => void }) {
     <View style={{ gap: space.md, backgroundColor: `${colors.green}10`, borderRadius: 14, padding: space.md }}>
       <ChipGroup label="Pick an icon" value={emoji} onChange={setEmoji} options={GOAL_EMOJIS.map((e) => ({ value: e, label: e }))} />
       <Field label="What are you saving for?" value={name} onChangeText={setName} placeholder="e.g. New bike" maxLength={40} />
-      <AmountInput value={amount} onChange={setAmount} label="How much does it cost?" quick={[1000, 2500, 5000, 10000]} />
+      <AmountInput value={amount} onChange={setAmount} label="How much does it cost?" quick={[1000, 2500, 5000, 10000].map(scaled)} />
       {create.error ? <T color={colors.negative}>{errorMessage(create.error)}</T> : null}
       <Row wrap gap={space.sm}>
         <Button

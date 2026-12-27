@@ -9,10 +9,20 @@ apps/app/android/
 *.db
 *.db-journal
 .env
+.env.*
+!.env.example
 .DS_Store
 test-results/
 playwright-report/
 
 # dev mail outbox + agent state
 apps/api/.outbox/
+# the family's own database and its backups
+apps/api/data/
+apps/api/backups/
+*.db-wal
+*.db-shm
+*.partial
+*.incoming
+
 .omc/

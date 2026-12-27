@@ -5,7 +5,8 @@ import { useApiQuery } from '@/lib/api';
 import { Grid, Page, QueryView, SectionHeader } from '@/components/shell/Page';
 import { AccountRow } from '@/components/real/rows';
 import { isLiability } from '@/components/real/format';
-import { importHref } from '@/components/real/links';
+import { TransferSuggestions } from '@/components/real/transfers';
+import { importHref, transferHref } from '@/components/real/links';
 
 export default function AccountsScreen() {
   const q = useApiQuery('listAccounts');
@@ -18,11 +19,13 @@ export default function AccountsScreen() {
       refreshing={q.isRefetching}
       actions={
         <>
+          <Button title="Transfer" icon="🔁" kind="secondary" onPress={() => router.push(transferHref())} />
           <Button title="Import CSV" icon="📄" kind="secondary" onPress={() => router.push(importHref())} />
           <Button title="Add account" icon="＋" onPress={() => router.push('/real/accounts/new')} />
         </>
       }
     >
+      <TransferSuggestions limit={10} />
       <QueryView query={q}>
         {(accounts) => {
           if (!accounts.length) {

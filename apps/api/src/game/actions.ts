@@ -9,6 +9,7 @@ import {
   adjustWallet,
   assertFunds,
   createTxn,
+  currencyOf,
   fundName,
   fundPrice,
   money,
@@ -48,7 +49,7 @@ async function moveTrade(tx: Tx, t: P.VirtualTxn, familyId: string, month: numbe
     });
   } else {
     const value = holding ? Math.round(holding.units * price) : 0;
-    if (!holding || amount > value) throw insufficientFunds(`You only have ${money(value)} in ${fundName(fundId)}`);
+    if (!holding || amount > value) throw insufficientFunds(`You only have ${money(value, await currencyOf(tx, familyId))} in ${fundName(fundId)}`);
     if (amount >= value) {
       await tx.holding.delete({ where: { id: holding.id } });
     } else {
@@ -66,6 +67,8 @@ async function applyTxn(tx: Tx, t: P.VirtualTxn, familyId: string, month: number
   switch (t.type) {
     case 'SPEND':
     case 'GIVE':
+    case 'CASH_OUT':
+    case 'STORE':
       return moveSpend(tx, t);
     case 'TRANSFER':
       return moveTransfer(tx, t);
@@ -78,12 +81,11 @@ async function applyTxn(tx: Tx, t: P.VirtualTxn, familyId: string, month: number
 }
 
 /** create the txn and either post it now or leave it PENDING for a parent */
-async function submit(tx: Tx, needsApproval: boolean, data: Parameters<typeof createTxn>[1], familyId: string): Promise<P.VirtualTxn> {
+export async function submit(tx: Tx, needsApproval: boolean, data: Parameters<typeof createTxn>[1], familyId: string): Promise<P.VirtualTxn> {
   const t = await createTxn(tx, { ...data, status: needsApproval ? 'PENDING' : 'POSTED' });
   if (!needsApproval) await applyTxn(tx, t, familyId, data.gameMonth);
   else {
-    const fam = await tx.family.findUniqueOrThrow({ where: { id: familyId }, select: { currency: true } });
-    await notifyApprovalNeeded(tx, familyId, t.userId, txnTitle(t, fam.currency));
+    await notifyApprovalNeeded(tx, familyId, t.userId, txnTitle(t, await currencyOf(tx, familyId)));
   }
   return t;
 }
@@ -156,7 +158,7 @@ export async function trade(
   } else {
     const h = await tx.holding.findUnique({ where: { userId_fundId: { userId: cfg.userId, fundId: input.fundId } } });
     const value = h ? Math.round(h.units * fundPrice(input.fundId, familyId, month)) : 0;
-    if (input.amountCents > value) throw insufficientFunds(`You only have ${money(value)} in ${fundName(input.fundId)}`);
+    if (input.amountCents > value) throw insufficientFunds(`You only have ${money(value, await currencyOf(tx, familyId))} in ${fundName(input.fundId)}`);
   }
   const needs = !!cfg.rules?.investments;
   const payload: TradePayload = { fundId: input.fundId, side: input.side };
@@ -181,7 +183,7 @@ export async function trade(
 
 // ---------------- approvals inbox ----------------
 
-function txnTitle(t: P.VirtualTxn, currency: string): string {
+export function txnTitle(t: P.VirtualTxn, currency: string): string {
   const amt = money(Math.abs(t.amountCents), currency);
   switch (t.type) {
     case 'SPEND':
@@ -190,6 +192,10 @@ function txnTitle(t: P.VirtualTxn, currency: string): string {
       return `Give ${amt}${t.category ? ` to ${t.category}` : ''}`;
     case 'TRANSFER':
       return `Move ${amt} from ${cap(t.bucket)} to ${cap(t.toBucket ?? '')}`;
+    case 'CASH_OUT':
+      return `Swap ${amt} of play money for real cash`;
+    case 'STORE':
+      return `${t.memo} from the family store (${amt})`;
     case 'INVEST_BUY':
       return `Invest ${amt} in ${fundName(t.category ?? '')}`;
     case 'INVEST_SELL':
@@ -207,6 +213,10 @@ export function txnLink(t: Pick<P.VirtualTxn, 'type' | 'bucket' | 'toBucket'>): 
       return '/play/spend';
     case 'GIVE':
       return '/play/give';
+    case 'CASH_OUT':
+      return '/play/cash';
+    case 'STORE':
+      return '/play/store';
     case 'INVEST_BUY':
     case 'INVEST_SELL':
       return '/play/invest';
@@ -236,7 +246,7 @@ export async function listApprovals(tx: Tx, familyId: string, currency: string):
       requester: who(t.userId),
       title: txnTitle(t, currency),
       amountCents: Math.abs(t.amountCents),
-      memo: t.memo,
+      memo: t.type === 'STORE' ? '' : t.memo, // a store request is already named in the title
       createdAt: t.createdAt.toISOString(),
     })),
     ...loans.map((l) => ({
@@ -279,10 +289,9 @@ export async function payChore(tx: Tx, chore: P.Chore, month: number, decidedByI
     decidedById,
   });
   await addXp(tx, chore.assigneeId, XP_REWARDS.CHORE);
-  const fam = await tx.family.findUnique({ where: { id: chore.familyId }, select: { currency: true } });
   await notify(tx, chore.assigneeId, {
     kind: 'CHORE_PAID',
-    title: `You earned ${money(chore.rewardCents, fam?.currency)}! ${chore.emoji}`,
+    title: `You earned ${money(chore.rewardCents, await currencyOf(tx, chore.familyId))}! ${chore.emoji}`,
     body: `"${chore.title}" was approved and paid into your Spend bucket.`,
     link: '/chores',
   });
@@ -306,7 +315,8 @@ export async function decide(
     if (decision === 'APPROVE') await applyTxn(tx, t, family.id, month);
     const { count } = await tx.virtualTxn.updateMany({
       where: { id, status: 'PENDING' },
-      data: { status: decision === 'APPROVE' ? 'POSTED' : 'REJECTED', decidedById: parentId },
+      // the money moves now, so it belongs to this game month and not to the one it was asked for in
+      data: { ...(decision === 'APPROVE' ? { status: 'POSTED' as const, gameMonth: month } : { status: 'REJECTED' as const }), decidedById: parentId },
     });
     if (count !== 1) throw conflict('This request was already decided', 'ALREADY_DECIDED');
     await notifyDecision(tx, t.userId, decision, txnTitle(t, family.currency), txnLink(t));

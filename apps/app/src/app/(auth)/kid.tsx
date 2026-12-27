@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Avatar, Button, Field, T, colors, font, radius, space } from '@familydream/ui';
 import { api } from '@/lib/api';
@@ -13,16 +13,30 @@ type Profile = { id: string; displayName: string; avatar: string };
 const PIN_LEN = 4;
 
 export default function KidLogin() {
-  const { signInPin } = useAuth();
+  const { signInPin, rememberedFamily } = useAuth();
   const [code, setCode] = useState('');
-  const [family, setFamily] = useState<{ code: string; name: string; profiles: Profile[] } | null>(null);
+  const [family, setFamily] = useState<{ code: string | null; name: string; profiles: Profile[] } | null>(null);
+  const [checking, setChecking] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
+  // a device that signed in before goes straight to "Who's playing?"
+  useEffect(() => {
+    let live = true;
+    void rememberedFamily().then((r) => {
+      if (!live) return;
+      if (r?.profiles.length) setFamily({ code: null, name: r.familyName, profiles: r.profiles });
+      setChecking(false);
+    });
+    return () => { live = false; };
+    // once, when the screen opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const findFamily = async (typed?: string) => {
-    const c = (typed ?? code).trim().toUpperCase();
+    const c = (typed ?? code).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!c || busy) return;
     setBusy(true); setError(null);
     try {
@@ -41,7 +55,7 @@ export default function KidLogin() {
       await signInPin(family.code, profile.id, full);
       // the (auth) layout redirects once signed in
     } catch (e) {
-      setError(e instanceof ApiRequestError && (e.status === 401 || e.status === 400) ? "That PIN didn't match. Try again!" : errorMessage(e));
+      setError(e instanceof ApiRequestError && (e.status === 401 || e.status === 400) ? (e.code === 'DEVICE_UNKNOWN' ? 'This device was signed out by a parent. Go back and type the family code.' : "That PIN didn't match. Try again!") : errorMessage(e));
       setPin('');
       setBusy(false);
     }
@@ -113,21 +127,29 @@ export default function KidLogin() {
     );
   }
 
+  if (checking) {
+    return (
+      <AuthFrame mood="play">
+        <ActivityIndicator color={colors.play.primary} accessibilityLabel="Loading" />
+      </AuthFrame>
+    );
+  }
+
   // ---- step 1: family code ----
   return (
     <AuthFrame mood="play">
       <View style={{ gap: space.xs }}>
         <BackLink fallback="/welcome" />
         <T variant="title">Kid sign in 🎮</T>
-        <T>Type your family code. A parent can find it in the Family tab.</T>
+        <T>Type your family code. A parent can find it in the Family tab. You only need it the first time on this device.</T>
       </View>
       <Field
         label="Family code"
         value={code}
-        onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+        onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
         autoCapitalize="characters"
         autoCorrect={false}
-        placeholder="RIVERA"
+        placeholder="ABCD-2345"
         accessibilityLabel="Family code"
         returnKeyType="go"
         onSubmitEditing={(e) => findFamily(e.nativeEvent.text)}

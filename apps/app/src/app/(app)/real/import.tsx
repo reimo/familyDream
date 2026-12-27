@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LIABILITY_TYPES, type ImportResult, type ImportRow } from '@familydream/schemas';
-import { Button, Card, ChipGroup, Divider, EmptyState, Field, Money, Pill, Row, T, colors, font, space } from '@familydream/ui';
+import { Button, Card, ChipGroup, Divider, EmptyState, Field, Money, Pill, Row, T, colors, font, space, example, formatAmount, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { FormError, LoadingCards, Page, SectionHeader } from '@/components/shell/Page';
 import { ACCOUNT_META, CATEGORY_EMOJI, shortDate } from '@/components/real/format';
+import { REAL_QUERIES } from '@/components/real/transfers';
 import { accountHref } from '@/components/real/links';
 
 /** rows rendered in the preview; the rest are summarized (a statement can have thousands) */
 const PREVIEW_LIMIT = 200;
-const SAMPLE = 'Date,Description,Amount\n2026-11-01,Whole Foods Market,-82.15\n11/02/2026,Payroll ACME,"$2,500.00"';
+/** a function, because the currency is only known once someone is signed in */
+const sample = () => `Date,Description,Amount\n2026-11-01,Whole Foods Market,-${example(8215)}\n11/02/2026,Payroll ACME,"${formatAmount(scaled(250000))}"`;
 
 const STATUS: Record<ImportRow['status'], { label: string; color: string }> = {
   new: { label: 'New', color: colors.green },
@@ -29,7 +31,7 @@ export default function ImportTransactions() {
   const [localError, setLocalError] = useState<string | null>(null);
 
   const dry = useApiMutation('importTransactions', { invalidate: [] });
-  const commit = useApiMutation('importTransactions', { invalidate: ['listTransactions', 'listAccounts', 'realDashboard'] });
+  const commit = useApiMutation('importTransactions', { invalidate: [...REAL_QUERIES] });
 
   const selected = accounts.data?.find((a) => a.id === accountId) ?? null;
   const newCount = preview?.rows.filter((r) => r.status === 'new').length ?? 0;
@@ -105,7 +107,7 @@ export default function ImportTransactions() {
               onChangeText={(v) => changeInput(() => { setCsv(v); setFileName(null); })}
               multiline
               numberOfLines={8}
-              placeholder={SAMPLE}
+              placeholder={sample()}
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel="CSV contents"
@@ -186,6 +188,9 @@ function PreviewRow({ row }: { row: ImportRow }) {
             ? `${row.message ?? 'Could not read this row'}`
             : [shortDate(row.date), `${CATEGORY_EMOJI[row.category]} ${row.category}`, faded ? row.message : null].filter(Boolean).join(' · ')}
         </T>
+        {row.transferMatch ? (
+          <T variant="caption" color={colors.real.accent}>🔁 Links with {row.transferMatch.accountName}: {shortDate(row.transferMatch.date)} “{row.transferMatch.description}”</T>
+        ) : null}
       </View>
       {row.status !== 'error' ? <Money cents={row.amountCents} signed variant="label" style={{ fontSize: font.size.md }} /> : null}
       <Pill text={s.label} color={s.color} />

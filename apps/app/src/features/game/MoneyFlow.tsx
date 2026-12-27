@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { KID_SPEND_CATEGORIES, type Bucket, type VirtualTxn } from '@familydream/schemas';
 import { Button, Card, Field, Row, T, colors, space } from '@familydream/ui';
-import { useApiMutation } from '@/lib/api';
+import { useApiMutation, useApiQuery } from '@/lib/api';
 import { AmountInput, Page, QueryGate } from '../shared/layout';
 import { ChipSelect } from '../shared/controls';
 import { BUCKETS, BUCKET_META, fmt, parseDollars, say } from '../shared/util';
@@ -27,6 +27,7 @@ export function MoneyFlow({ mode }: { mode: FlowMode }) {
   const [to, setTo] = useState<Bucket>(isBucket(params.to) ? params.to : 'SAVE');
   const [result, setResult] = useState<VirtualTxn | null>(null);
 
+  const goals = useApiQuery('listKidGoals', {}, { enabled: mode === 'move' && from === 'SAVE' });
   const spend = useApiMutation('spend');
   const transfer = useApiMutation('transfer');
   const busy = spend.isPending || transfer.isPending;
@@ -39,9 +40,13 @@ export function MoneyFlow({ mode }: { mode: FlowMode }) {
         if (mode === 'give' && !featureOn(o.member, 'give')) return <FeatureLocked feature="Giving" />;
         const allowed = BUCKETS.filter((b) => b === 'SPEND' || featureOn(o.member, b === 'SAVE' ? 'save' : b === 'GIVE' ? 'give' : 'invest'));
         const source: Bucket = mode === 'spend' ? 'SPEND' : mode === 'give' ? 'GIVE' : from;
-        const available = walletOf(o, source);
+        const available = source === 'SPEND' ? o.spendAvailableCents : walletOf(o, source);
+        const waiting = walletOf(o, source) - available;
         const cents = parseDollars(amount);
         const valid = cents != null && cents <= available && (mode === 'move' ? from !== to : !!category);
+
+        const setAside = mode === 'move' && from === 'SAVE' ? (goals.data ?? []).reduce((s, g) => s + g.savedCents, 0) : 0;
+        const fromGoals = cents ? Math.max(0, cents - (available - setAside)) : 0;
 
         const submit = () => {
           if (!valid || cents == null) return;
@@ -107,10 +112,12 @@ export function MoneyFlow({ mode }: { mode: FlowMode }) {
                 />
               ) : null}
 
+              {fromGoals > 0 && valid ? <T variant="caption" color={colors.orange}>Heads up: {fmt(fromGoals)} of this is set aside for your goals, so they will go down.</T> : null}
+
               <Field label="Note (optional)" value={memo} onChangeText={setMemo} placeholder={mode === 'give' ? 'e.g. Animal shelter' : mode === 'spend' ? 'e.g. Comic book' : 'e.g. Saving for a bike'} maxLength={80} />
 
               {error ? <T color={colors.negative}>{errorMessage(error)}</T> : null}
-              {available <= 0 ? <T variant="caption" color={colors.orange}>Your {BUCKET_META[source].label} bucket is empty right now.</T> : null}
+              {available <= 0 ? <T variant="caption" color={colors.orange}>Your {BUCKET_META[source].label} bucket {waiting ? `has nothing left: ${fmt(waiting)} is waiting for a grown-up's answer` : 'is empty right now'}.</T> : null}
 
               <Button
                 mood="play"

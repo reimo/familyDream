@@ -6,7 +6,6 @@ import {
   ageBand,
   defaultFeatures,
   evaluateAchievements,
-  formatCents,
   lessonXp,
   monthSummaryMessages,
   xpState,
@@ -79,6 +78,9 @@ describe('achievement rules', () => {
   it('thresholds are exact (one below does not fire)', () => {
     expect(evaluateAchievements({ ...ZERO, saveBalanceCents: 99_99 }, [])).not.toContain('saver-100');
     expect(evaluateAchievements({ ...ZERO, interestEarnedCents: 9_99 }, [])).not.toContain('compounder');
+    // ₩10,000 is about $10, not $100
+    expect(evaluateAchievements({ ...ZERO, saveBalanceCents: 10_000 }, [], 10)).not.toContain('saver-100');
+    expect(evaluateAchievements({ ...ZERO, saveBalanceCents: 100_000 }, [], 10)).toContain('saver-100');
     expect(evaluateAchievements({ ...ZERO, creditScore: 699 }, [])).not.toContain('credit-700');
     expect(evaluateAchievements({ ...ZERO, givenCents: 19_99 }, [])).not.toContain('generous');
     expect(evaluateAchievements({ ...ZERO, lessonsCompleted: 9 }, [])).not.toContain('scholar');
@@ -182,15 +184,7 @@ describe('lessonXp', () => {
   });
 });
 
-describe('formatCents / monthSummaryMessages', () => {
-  it('formats money', () => {
-    expect(formatCents(42)).toBe('$0.42');
-    expect(formatCents(500)).toBe('$5.00');
-    expect(formatCents(123456)).toBe('$1,234.56');
-    expect(formatCents(-300)).toBe('-$3.00');
-    expect(formatCents(0)).toBe('$0.00');
-  });
-
+describe('monthSummaryMessages', () => {
   it('builds kid-friendly messages', () => {
     const msgs = monthSummaryMessages({ interestCents: 42, allowanceCents: 500, loanPaymentsDue: 1, missedPayments: 2 });
     expect(msgs[0]).toBe('Your savings earned $0.42 interest!');
@@ -199,7 +193,15 @@ describe('formatCents / monthSummaryMessages', () => {
     expect(msgs.some((m) => m.includes('missed 2 loan payments'))).toBe(true);
   });
 
+  it('writes amounts in the given currency', () => {
+    const [msg] = monthSummaryMessages({ interestCents: 42, allowanceCents: 0, loanPaymentsDue: 0, missedPayments: 0 }, { symbol: '¥', decimals: 0, scale: 1 });
+    expect(msg).toBe('Your savings earned ¥42 interest!');
+  });
+
   it('has a fallback for an empty month', () => {
+    const busy = monthSummaryMessages({ interestCents: 0, allowanceCents: 0, loanPaymentsDue: 0, missedPayments: 0, earnedCents: 700, givenCents: 100, matchCents: 50 });
+    expect(busy.join(' ')).toContain('$7.00');
+    expect(busy).toHaveLength(3);
     expect(monthSummaryMessages({ interestCents: 0, allowanceCents: 0, loanPaymentsDue: 0, missedPayments: 0 })).toHaveLength(1);
   });
 });

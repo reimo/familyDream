@@ -1,5 +1,5 @@
 import type { AgeBand, Bucket } from '@familydream/schemas';
-import { colors } from '@familydream/ui';
+import { colors, formatAmount, moneySymbol, parseMoney, toUnits } from '@familydream/ui';
 
 /** Run a finance/content call that may still throw ("not implemented"); return fallback instead. */
 export function safe<T>(fn: () => T, fallback: T): T {
@@ -13,26 +13,21 @@ export function safe<T>(fn: () => T, fallback: T): T {
 
 /** "$1,234.56" (or "$1.2K" with compact). Local so it never throws. */
 export function fmt(cents: number, opts: { compact?: boolean; signed?: boolean; noCents?: boolean } = {}): string {
-  const d = Math.abs(cents) / 100;
+  const d = toUnits(Math.abs(cents));
   let s: string;
-  if (opts.compact && d >= 10_000) s = `$${Math.round(d / 1000)}K`;
-  else if (opts.compact && d >= 1000) s = `$${(d / 1000).toFixed(1)}K`;
-  else {
-    const whole = opts.noCents || (opts.compact && Number.isInteger(d));
-    s = d.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
-  }
+  if (opts.compact && d >= 10_000) s = `${moneySymbol()}${Math.round(d / 1000)}K`;
+  else if (opts.compact && d >= 1000) s = `${moneySymbol()}${(d / 1000).toFixed(1)}K`;
+  else s = formatAmount(cents, opts.noCents || (opts.compact && Number.isInteger(d)) ? 0 : undefined);
   const sign = cents < 0 ? '−' : opts.signed && cents > 0 ? '+' : '';
   return sign + s;
 }
 
 export const pct = (r: number, digits = 1) => `${(r * 100).toFixed(digits).replace(/\.0$/, '')}%`;
 
-/** "12.50" / "$12" / "12,5" → 1250 cents; null if not a positive amount */
+/** typed amount → the currency's smallest unit; null if it isn't a positive amount */
 export function parseDollars(text: string): number | null {
-  const clean = text.replace(/[$\s,]/g, '').replace(/^(\d+)[.](\d{0,2}).*$/, '$1.$2');
-  if (!/^\d+(\.\d{0,2})?$/.test(clean)) return null;
-  const c = Math.round(parseFloat(clean) * 100);
-  return c > 0 ? c : null;
+  const c = parseMoney(text);
+  return c != null && c > 0 ? c : null;
 }
 
 export const BUCKETS: Bucket[] = ['SPEND', 'SAVE', 'GIVE', 'INVEST'];

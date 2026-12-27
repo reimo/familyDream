@@ -90,7 +90,7 @@ export const manageHandlers = {
     const byUser = { userId: { in: userIds } };
     const [
       childSettings, accounts, transactions, goals, chores, connections, wallets, virtualTxns, loans,
-      creditEvents, holdings, snapshots, budgets, lessonProgress, achievements, kidGoals, notifications,
+      creditEvents, holdings, snapshots, budgets, lessonProgress, achievements, kidGoals, notifications, storeItems,
     ] = await Promise.all([
       db.childSettings.findMany({ where: byUser }),
       db.financialAccount.findMany({ where: { familyId }, orderBy: { createdAt: 'asc' } }),
@@ -109,6 +109,7 @@ export const manageHandlers = {
       db.achievementUnlock.findMany({ where: byUser, orderBy: { unlockedAt: 'asc' } }),
       db.kidGoal.findMany({ where: byUser, orderBy: { createdAt: 'asc' } }),
       db.notification.findMany({ where: byUser, orderBy: { createdAt: 'asc' } }),
+      db.storeItem.findMany({ where: { familyId }, orderBy: { createdAt: 'asc' } }),
     ]);
     const parseJson = (s: string | null) => {
       if (s == null) return null;
@@ -119,13 +120,14 @@ export const manageHandlers = {
     const data = JSON.parse(JSON.stringify({
       family: {
         id: family.id, name: family.name, currency: family.currency, joinCode: family.joinCode,
-        gameClockMode: family.gameClockMode, gameMonth: family.gameMonth, createdAt: family.createdAt,
+        gameClockMode: family.gameClockMode, gameMonth: family.gameMonth, lastCheckInAt: family.lastCheckInAt,
+        allowanceDay: family.allowanceDay, timeZone: family.timeZone, createdAt: family.createdAt,
       },
       // emails only belong to parents (kids sign in with a PIN)
       members: users.map((u) => ({ ...u, email: u.role === 'PARENT' ? u.email : null })),
       childSettings: childSettings.map((s) => ({ ...s, visibleFeatures: parseJson(s.visibleFeatures), approvalRules: parseJson(s.approvalRules) })),
       accounts: accounts.map(({ externalId: _e, ...a }) => a),
-      transactions: transactions.map(({ externalId: _e, ...t }) => t),
+      transactions: transactions.map(({ externalId: _e, prevCategory: _p, ...t }) => t),
       goals,
       chores,
       bankConnections: connections,
@@ -139,7 +141,8 @@ export const manageHandlers = {
       lessonProgress,
       achievements,
       kidGoals,
-      notifications,
+      storeItems,
+      notifications: notifications.map(({ pushedAt: _p, ...n }) => n),
     })) as Record<string, unknown>;
     return { exportedAt: now.toISOString(), version: 1 as const, data };
   },

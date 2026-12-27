@@ -10,6 +10,9 @@ export const KIND_EMOJI: Record<NotificationKind, string> = {
   REWARD: '🎁',
   GOAL_REACHED: '🎯',
   SYSTEM: '📣',
+  LOAN_PAYMENT_DUE: '📆',
+  CASH_DELIVERED: '💵',
+  STORE_DELIVERED: '🏪',
 };
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago", then a date */

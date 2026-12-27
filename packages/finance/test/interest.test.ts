@@ -7,6 +7,8 @@ import {
   monthlyInterest,
   ruleOf72,
   simpleInterest,
+  tieredBalance,
+  tieredMonthlyInterest,
   yearsToDouble,
 } from '../src/index';
 
@@ -220,5 +222,36 @@ describe('growthSeries', () => {
       ),
       { numRuns: 50 },
     );
+  });
+});
+
+describe('tiered interest', () => {
+  it('pays the high rate up to the cap and the low rate above it', () => {
+    expect(tieredMonthlyInterest(2000, 0.24, 50000, 0.05)).toBe(40);
+    expect(tieredMonthlyInterest(50000, 0.24, 50000, 0.05)).toBe(1000);
+    // $500 at 2% + $700 at 5%/12
+    expect(tieredMonthlyInterest(120000, 0.24, 50000, 0.05)).toBe(1292);
+    expect(tieredMonthlyInterest(0, 0.24, 50000, 0.05)).toBe(0);
+  });
+  it('without a cap it is plain monthly interest', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 10_000_000 }), fc.double({ min: 0, max: 1, noNaN: true }), (b, r) => {
+        expect(tieredMonthlyInterest(b, r, null, 0)).toBe(monthlyInterest(b, r));
+      }),
+    );
+  });
+  it('compounds over months', () => {
+    expect(tieredBalance(2000, 0.24, 50000, 0.05, 1)).toBe(2040);
+    expect(tieredBalance(100000, 0.05, null, 0.05, 120)).toBe(164701);
+    expect(tieredBalance(2000, 0.24, 50000, 0.05, 0)).toBe(2000);
+    // crossing the cap slows growth down
+    expect(tieredBalance(50000, 0.24, 50000, 0.05, 12)).toBeLessThan(tieredBalance(50000, 0.24, null, 0.05, 12));
+  });
+  it('rejects invalid inputs', () => {
+    expect(() => tieredMonthlyInterest(1.5, 0.1, null, 0)).toThrow(RangeError);
+    expect(() => tieredMonthlyInterest(100, -0.1, null, 0)).toThrow(RangeError);
+    expect(() => tieredMonthlyInterest(100, 0.1, -1, 0)).toThrow(RangeError);
+    expect(() => tieredBalance(100, 0.1, null, 0, -1)).toThrow(RangeError);
+    expect(() => tieredBalance(100, 0.1, -1, 0, 1)).toThrow(RangeError);
   });
 });

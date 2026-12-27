@@ -5,6 +5,7 @@ import { Avatar, Button, Card, Divider, Pill, Row, T, colors, font, space } from
 import { useApiQuery } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Page, SectionHeader, Split, TextLink } from '@/components/shell/Page';
+import { showCode } from '@/components/family/FamilyCode';
 import { AddKidForm, AddParentForm } from '@/components/onboarding/MemberForms';
 
 /** First-run setup after sign-up: family code, add kids, optionally a co-parent, then go. */
@@ -39,10 +40,10 @@ export default function FamilySetup() {
           <>
             <Card tint={colors.play.tint} style={{ gap: space.md }}>
               <SectionHeader title="Your family code" />
-              <Text accessibilityLabel={`Family code ${family?.joinCode ?? ''}`} style={{ fontSize: 34, fontWeight: font.weight.heavy, letterSpacing: 6, color: colors.play.primary }}>
-                {family?.joinCode ?? '—'}
+              <Text accessibilityLabel={`Family code ${family?.joinCode ?? ''}`} style={{ fontSize: 34, fontWeight: font.weight.heavy, letterSpacing: 4, color: colors.play.primary }}>
+                {showCode(family?.joinCode)}
               </Text>
-              <T>Kids tap "I'm a kid", type this code, pick their avatar and enter their PIN.</T>
+              <T>The first time on a device, kids tap "I'm a kid", type this code, pick their avatar and enter their PIN.</T>
             </Card>
             <Card style={{ gap: space.md }}>
               <SectionHeader title="Your family" action={<Pill text={`${parents.length + kids.length} member${parents.length + kids.length === 1 ? '' : 's'}`} />} />
@@ -63,7 +64,7 @@ export default function FamilySetup() {
             <Card style={{ gap: space.md }}>
               <SectionHeader title="What's next" />
               <T>🏦 Add your real accounts and goals on the Home tab (only parents can see them).</T>
-              <T>🎮 Kids get a play-money allowance every game month. Game time moves one month per real day (change it in Family → Game clock).</T>
+              <T>🎮 Kids get a play-money allowance every game month. Game time moves one month per real week (change it in Family → Game clock).</T>
               <Button title={kids.length ? "I'm done, let's go" : 'Skip for now'} kind={kids.length ? 'primary' : 'secondary'} onPress={() => done('/real')} />
             </Card>
           </>

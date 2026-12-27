@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { BarChart, T, colors, space } from '@familydream/ui';
+import { BarChart, T, colors, space, scaled } from '@familydream/ui';
 import { Takeaway } from '../shared/layout';
 import { ChipSelect } from '../shared/controls';
 import { fmt, say } from '../shared/util';
@@ -15,7 +15,7 @@ const SNACKS = [
 export function Inflation({ band }: ExplainerProps) {
   const [snack, setSnack] = useState<(typeof SNACKS)[number]['id']>('icecream');
   const [rate, setRate] = useState(0.03);
-  const base = SNACKS.find((s) => s.id === snack)!.price;
+  const base = scaled(SNACKS.find((s) => s.id === snack)!.price);
   const years = [0, 5, 10, 20, 30];
   const prices = years.map((y) => Math.round(base * (1 + rate) ** y));
   const last = prices[prices.length - 1]!;

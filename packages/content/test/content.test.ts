@@ -4,7 +4,7 @@ import { ACHIEVEMENTS, LESSONS, LEVELS, getAchievement, getLesson, lessonsForBan
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 describe('lessons', () => {
-  it('has 12 lessons', () => expect(LESSONS).toHaveLength(12));
+  it('has 16 lessons', () => expect(LESSONS).toHaveLength(16));
 
   it('ids are unique and kebab-case', () => {
     const ids = LESSONS.map((l) => l.id);
@@ -39,6 +39,10 @@ describe('lessons', () => {
 
   it.each(['6-9', '10-13', '14+'] as const)('band %s has at least 6 lessons', (band) => {
     expect(lessonsForBand(band).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('kids who can meet the minimum payment calculator (borrowing is on from 10) also get its lesson', () => {
+    expect(lessonsForBand('10-13').map((l) => l.id)).toContain('min-payment-trap');
   });
 
   it('adults see every lesson', () => expect(lessonsForBand('adult')).toHaveLength(LESSONS.length));

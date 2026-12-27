@@ -22,6 +22,8 @@ describe('approvals', () => {
   });
 
   it('a spend over the threshold waits for a parent, then posts when approved', async () => {
+    // the demo data already has a request waiting, and that money can't be used twice
+    await call(t.app, 'reward', { token: parent, body: { userId: t.ids.mia, amountCents: 3000, memo: 'Top up' } });
     const before = await wallet(t.app, mia, 'SPEND');
     const r = await call(t.app, 'spend', { token: mia, body: { bucket: 'SPEND', amountCents: 2100, category: 'Toys', memo: 'Lego' } });
     expect(r.status).toBe(200);

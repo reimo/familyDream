@@ -5,6 +5,8 @@ import { Button, Card, Field, Row, T, colors, space } from '@familydream/ui';
 import { api, useApiMutation, useApiQuery } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { FormError, Page, SectionHeader } from '@/components/shell/Page';
+import { BalanceCheckCard } from '@/components/family/BalanceCheckCard';
+import { DevicesCard } from '@/components/family/FamilyCode';
 import { ConfirmButton } from '@/components/onboarding/ManageMember';
 
 const NATIVE_SHARE_LIMIT = 400_000;
@@ -16,7 +18,9 @@ export default function FamilySettings() {
   const fam = useApiQuery('family');
   const name = fam.data?.family.name ?? '';
   return (
-    <Page eyebrow="Family" title="Your family's data" subtitle="Download a copy of everything, or delete it all." back="/family">
+    <Page eyebrow="Family" title="Devices & data" subtitle="Who can sign in without the family code, and your family's data." back="/family">
+      <DevicesCard />
+      <BalanceCheckCard />
       <ExportCard familyName={name} />
       <DeleteFamilyCard familyName={name} />
     </Page>

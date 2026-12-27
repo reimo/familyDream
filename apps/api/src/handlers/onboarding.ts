@@ -1,28 +1,28 @@
+import { scaleAmount } from '@familydream/finance';
 import { ageBand, defaultFeatures } from '@familydream/game';
+import { currencyInfo } from '@familydream/schemas';
 import type { Tx } from '../db';
-import { ensureWallets } from '../game/core';
-import { checkLockout, hashSecret, recordFailure } from '../lib/auth';
-import { HttpError, badRequest, conflict, notFound } from '../lib/errors';
-import { toMember } from '../lib/mappers';
+import { currencyOf, ensureWallets } from '../game/core';
+import { env } from '../env';
+import { checkLockout, clearPinLocks, endSessions, hashSecret, randomFamilyCode, recordFailure } from '../lib/auth';
+import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { toFamily, toMember } from '../lib/mappers';
 import type { HandlerGroup } from '../types';
 import { session } from './auth';
 import { inTx } from './util';
 
-/** Readable family code from the family name, e.g. "The Rivera Family" → RIVERA, then RIVERA2, RIVERA3… */
-export async function uniqueJoinCode(db: Tx, familyName: string): Promise<string> {
-  const words = familyName
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[^A-Z ]/g, '')
-    .split(/\s+/)
-    .filter((w) => w && !['THE', 'FAMILY', 'AND', 'OF'].includes(w));
-  let base = (words[0] ?? '').slice(0, 8);
-  if (base.length < 4) base = (base + 'FAMILY').slice(0, 6);
-  for (let i = 1; i < 1000; i++) {
-    const code = i === 1 ? base : `${base}${i}`;
+/** a random family code: guessing one shows kids' names, so it must not follow from the family name */
+export async function uniqueJoinCode(db: Tx): Promise<string> {
+  for (;;) {
+    const code = randomFamilyCode();
     if (!(await db.family.findUnique({ where: { joinCode: code } }))) return code;
   }
-  throw new Error('Could not allocate a family code');
+}
+
+/** may a new family be created right now? `first` = only while this server has none */
+export async function signupOpen(db: Tx): Promise<boolean> {
+  if (env.signup === 'first') return (await db.family.count()) === 0;
+  return env.signup === 'open';
 }
 
 async function assertEmailFree(db: Tx, email: string) {
@@ -32,16 +32,18 @@ async function assertEmailFree(db: Tx, email: string) {
 }
 
 /** sensible starting settings for a new child; parents can change them any time */
-function starterSettings(band: ReturnType<typeof ageBand>) {
+function starterSettings(band: ReturnType<typeof ageBand>, currency: string) {
+  const cents = (usCents: number) => scaleAmount(usCents, currencyInfo(currency));
   const young = band === '6-9';
   return {
     visibleFeatures: JSON.stringify(defaultFeatures(band)),
-    approvalRules: JSON.stringify({ spendOverCents: young ? 500 : 1500, loans: true, investments: true, withdrawals: true }),
-    allowanceCents: young ? 500 : 1000,
+    approvalRules: JSON.stringify({ spendOverCents: cents(young ? 500 : 1500), loans: true, investments: true, withdrawals: true }),
+    allowanceCents: cents(young ? 500 : 1000),
     allowanceSavePercent: young ? 0.4 : 0.3,
     savingsApr: 0.05,
-    loanLimitCents: young ? 0 : 5000,
+    loanLimitCents: cents(young ? 0 : 5000),
     loanApr: 0.1,
+    autopay: true,
   };
 }
 
@@ -53,9 +55,10 @@ export const onboardingHandlers = {
     recordFailure(key);
 
     return inTx(db, async (tx) => {
+      if (!(await signupOpen(tx))) throw forbidden('New families can\'t sign up on this server', 'SIGNUP_CLOSED');
       await assertEmailFree(tx, body.email);
       const family = await tx.family.create({
-        data: { name: body.familyName, currency: body.currency, joinCode: await uniqueJoinCode(tx, body.familyName), gameClockMode: 'DAILY' },
+        data: { name: body.familyName, currency: body.currency, joinCode: await uniqueJoinCode(tx), gameClockMode: 'WEEKLY' },
       });
       const user = await tx.user.create({
         data: {
@@ -89,7 +92,7 @@ export const onboardingHandlers = {
           pinHash: await hashSecret(body.pin),
         },
       });
-      await tx.childSettings.create({ data: { userId: user.id, ...starterSettings(ageBand('CHILD', body.birthYear, year)) } });
+      await tx.childSettings.create({ data: { userId: user.id, ...starterSettings(ageBand('CHILD', body.birthYear, year), await currencyOf(tx, auth.familyId)) } });
       await ensureWallets(tx, user.id);
       await tx.auditLog.create({ data: { familyId: auth.familyId, actorId: auth.id, action: 'member.addChild', payload: JSON.stringify({ childId: user.id, displayName: body.displayName }) } });
       return toMember(await tx.user.findUniqueOrThrow({ where: { id: user.id }, include: { settings: true } }));
@@ -119,8 +122,50 @@ export const onboardingHandlers = {
   async setChildPin({ db, auth, params, body }) {
     const child = await db.user.findUnique({ where: { id: params.id ?? '' } });
     if (!child || child.familyId !== auth.familyId || child.role !== 'CHILD') throw notFound('Child not found');
-    await db.user.update({ where: { id: child.id }, data: { pinHash: await hashSecret(body.pin) } });
+    const pinHash = await hashSecret(body.pin);
+    await inTx(db, async (tx) => {
+      await tx.user.update({ where: { id: child.id }, data: { pinHash } });
+      // someone who knew the old PIN must not stay signed in
+      await endSessions(tx, child.id);
+    });
+    clearPinLocks(child.id);
     await db.auditLog.create({ data: { familyId: auth.familyId, actorId: auth.id, action: 'member.setPin', payload: JSON.stringify({ childId: child.id }) } });
     return { ok: true as const };
   },
-} satisfies HandlerGroup<'signup' | 'addChild' | 'addParent' | 'setChildPin'>;
+
+  async unlockChild({ db, auth, params }) {
+    const child = await db.user.findUnique({ where: { id: params.id ?? '' } });
+    if (!child || child.familyId !== auth.familyId || child.role !== 'CHILD') throw notFound('Child not found');
+    clearPinLocks(child.id);
+    await db.auditLog.create({ data: { familyId: auth.familyId, actorId: auth.id, action: 'member.unlock', payload: JSON.stringify({ childId: child.id }) } });
+    return { ok: true as const };
+  },
+
+  async rotateFamilyCode({ db, auth }) {
+    return inTx(db, async (tx) => {
+      const family = await tx.family.update({ where: { id: auth.familyId }, data: { joinCode: await uniqueJoinCode(tx) } });
+      await tx.auditLog.create({ data: { familyId: auth.familyId, actorId: auth.id, action: 'family.newCode', payload: null } });
+      return toFamily(family);
+    });
+  },
+
+  async listDevices({ db, auth }) {
+    const rows = await db.trustedDevice.findMany({ where: { familyId: auth.familyId }, orderBy: { lastSeenAt: 'desc' } });
+    return rows.map((d) => ({ id: d.id, label: d.label, createdAt: d.createdAt.toISOString(), lastSeenAt: d.lastSeenAt.toISOString() }));
+  },
+
+  async removeDevice({ db, auth, params }) {
+    return inTx(db, async (tx) => {
+      const device = await tx.trustedDevice.findUnique({ where: { id: params.id ?? '' } });
+      if (!device || device.familyId !== auth.familyId) throw notFound('Device not found');
+      // sessions from before devices were recorded could be on this one, so they end too
+      const here = { user: { familyId: auth.familyId, role: 'CHILD' as const }, OR: [{ deviceId: device.id }, { deviceId: null }] };
+      const users = await tx.refreshToken.findMany({ where: here, distinct: ['userId'], select: { userId: true } });
+      await tx.refreshToken.deleteMany({ where: here });
+      // access tokens already handed out stop working; the kids' other devices renew theirs unnoticed
+      await tx.user.updateMany({ where: { id: { in: users.map((u) => u.userId) } }, data: { tokenVersion: { increment: 1 } } });
+      await tx.trustedDevice.delete({ where: { id: device.id } });
+      return { ok: true as const };
+    });
+  },
+} satisfies HandlerGroup<'signup' | 'addChild' | 'addParent' | 'setChildPin' | 'unlockChild' | 'rotateFamilyCode' | 'listDevices' | 'removeDevice'>;

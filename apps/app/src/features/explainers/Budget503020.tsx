@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { fiftyThirtyTwenty } from '@familydream/finance';
-import { Row, StackBar, T, colors, space } from '@familydream/ui';
+import { Row, StackBar, T, colors, space, scaled } from '@familydream/ui';
 import { Takeaway } from '../shared/layout';
 import { PlayStepper } from '../shared/controls';
 import { fmt, safe, say } from '../shared/util';
 import type { ExplainerProps } from './types';
 
-export function Budget503020({ band, income: i0 = 2000 }: ExplainerProps & { income?: number }) {
-  const [income, setIncome] = useState(Math.max(500, Math.round(i0 / 500) * 500));
+export function Budget503020({ band, income: i0 = scaled(2000) }: ExplainerProps & { income?: number }) {
+  const [income, setIncome] = useState(Math.max(scaled(500), Math.round(i0 / scaled(500)) * scaled(500)));
   const split = safe(() => fiftyThirtyTwenty(income), { needs: Math.round(income * 0.5), wants: Math.round(income * 0.3), savings: income - Math.round(income * 0.5) - Math.round(income * 0.3) });
   const young = band === '6-9';
   const parts = [
@@ -18,7 +18,7 @@ export function Budget503020({ band, income: i0 = 2000 }: ExplainerProps & { inc
   ];
   return (
     <View style={{ gap: space.md }}>
-      <PlayStepper label="Money coming in each month" value={income} onChange={setIncome} min={500} max={1000000} step={(v, d) => ((d === 1 ? v : v - 1) < 10000 ? 500 : 5000)} format={(v) => fmt(v, { noCents: true })} />
+      <PlayStepper label="Money coming in each month" value={income} onChange={setIncome} min={scaled(500)} max={scaled(1000000)} step={(v, d) => ((d === 1 ? v : v - 1) < scaled(10000) ? scaled(500) : scaled(5000))} format={(v) => fmt(v, { noCents: true })} />
       <StackBar parts={parts} height={22} />
       <Row wrap gap={space.md}>
         {parts.map((p) => (

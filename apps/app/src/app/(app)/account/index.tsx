@@ -5,6 +5,7 @@ import { Avatar, Button, Card, Field, Row, T, colors, space } from '@familydream
 import { useApiMutation } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { AvatarPicker, KID_AVATARS, PARENT_AVATARS } from '@/components/onboarding/AvatarPicker';
+import { PushCard } from '@/features/notifications/PushCard';
 import { confirmAction } from '@/components/shell/AccountButton';
 import { FormError, Grid, Page, SectionHeader, Spinner } from '@/components/shell/Page';
 
@@ -23,6 +24,8 @@ export default function AccountScreen() {
         <ProfileCard key={user.id} user={user} isParent={isParent} />
         {isParent ? <ChangePasswordCard email={user.email} /> : null}
       </Grid>
+
+      <PushCard mood={isParent ? 'real' : 'play'} />
 
       <Card style={{ gap: space.md }}>
         <SectionHeader title="Sign out" />

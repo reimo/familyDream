@@ -31,7 +31,7 @@ export interface QuizQuestion {
   answerIndex: number;
   explanation: string;
 }
-export type LessonTopic = 'earning' | 'saving' | 'interest' | 'borrowing' | 'credit' | 'budgeting' | 'investing' | 'giving';
+export type LessonTopic = 'earning' | 'saving' | 'interest' | 'borrowing' | 'credit' | 'budgeting' | 'investing' | 'giving' | 'safety';
 export interface Lesson {
   id: string; // kebab-case, stable
   title: string;

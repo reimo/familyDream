@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { FinancialAccount, GoalInput, SavingsGoal } from '@familydream/schemas';
-import { Button, Card, ChipGroup, Field, Row, space } from '@familydream/ui';
+import { Button, Card, ChipGroup, Field, Row, space, inUnit, withSymbol, example } from '@familydream/ui';
 import { FormError } from '@/components/shell/Page';
 import { centsToInput, isLiability, isValidISODate, parseDollarsToCents } from './format';
 
@@ -29,8 +29,8 @@ export function GoalForm({ accounts, onSubmit, submitting, error, onCancel, init
   const savedCents = saved.trim() ? parseDollarsToCents(saved) : 0;
   const errs = {
     name: !name.trim() ? 'Name your goal' : null,
-    target: targetCents == null || targetCents <= 0 ? 'Enter a target like 5000' : null,
-    saved: savedCents == null ? 'Enter an amount like 250' : null,
+    target: targetCents == null || targetCents <= 0 ? `Enter a target like ${example(500000)}` : null,
+    saved: savedCents == null ? `Enter an amount like ${example(25000)}` : null,
     date: date.trim() && !isValidISODate(date.trim()) ? 'Use the format YYYY-MM-DD' : null,
   };
   const valid = !Object.values(errs).some(Boolean);
@@ -54,10 +54,10 @@ export function GoalForm({ accounts, onSubmit, submitting, error, onCancel, init
       <Field label="Goal name" value={name} onChangeText={setName} placeholder="e.g. Emergency fund" error={show(errs.name)} accessibilityLabel="Goal name" />
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         <View style={{ flex: 1, minWidth: 140 }}>
-          <Field label="Target ($)" value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="5000" error={show(errs.target)} accessibilityLabel="Target amount in dollars" />
+          <Field label={withSymbol('Target')} value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder={example(500000)} error={show(errs.target)} accessibilityLabel={inUnit('Target amount')} />
         </View>
         {initial ? null : <View style={{ flex: 1, minWidth: 140 }}>
-          <Field label="Saved so far ($)" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" error={show(errs.saved)} accessibilityLabel="Amount saved so far in dollars" />
+          <Field label={withSymbol('Saved so far')} value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder={example(0)} error={show(errs.saved)} accessibilityLabel={inUnit('Amount saved so far')} />
         </View>}
       </Row>
       <Field label="Target date (optional)" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" autoCapitalize="none" error={show(errs.date)} accessibilityLabel="Target date, year month day" />

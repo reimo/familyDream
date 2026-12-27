@@ -87,6 +87,33 @@ export function monthlyInterest(balance: Cents, annualRate: number): Cents {
   return roundCents((balance * annualRate) / 12);
 }
 
+/** a month of unrounded interest when `annualRate` covers only the first `cap` cents and the rest earns `overRate` */
+function tieredInterest(balance: number, annualRate: number, cap: Cents | null, overRate: number): number {
+  const inside = cap === null ? balance : Math.min(balance, cap);
+  return (inside * annualRate + (balance - inside) * overRate) / 12;
+}
+
+/** like monthlyInterest, but `annualRate` stops at `cap` cents; anything above earns `overRate`. cap null = no limit */
+export function tieredMonthlyInterest(balance: Cents, annualRate: number, cap: Cents | null, overRate: number): Cents {
+  assertCents(balance, 'balance');
+  assertNonNegative(annualRate, 'annualRate');
+  assertNonNegative(overRate, 'overRate');
+  if (cap !== null) assertNonNegativeCents(cap, 'cap');
+  return roundCents(tieredInterest(balance, annualRate, cap, overRate));
+}
+
+/** balance after `months` of compounding with tieredMonthlyInterest's rates and no further deposits (rounded once, at the end) */
+export function tieredBalance(balance: Cents, annualRate: number, cap: Cents | null, overRate: number, months: number): Cents {
+  assertNonNegativeCents(balance, 'balance');
+  assertNonNegative(annualRate, 'annualRate');
+  assertNonNegative(overRate, 'overRate');
+  if (cap !== null) assertNonNegativeCents(cap, 'cap');
+  assertNonNegative(months, 'months');
+  let b: number = balance;
+  for (let m = 0; m < months; m++) b += tieredInterest(b, annualRate, cap, overRate);
+  return roundCents(b);
+}
+
 /**
  * monthly series (month 0..years*12) for simple vs compound charts; compounding is monthly.
  *

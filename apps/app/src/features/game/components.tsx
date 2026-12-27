@@ -1,9 +1,17 @@
 import { Pressable, Text, View } from 'react-native';
 import { getAchievement } from '@familydream/content';
-import type { Bucket, VirtualTxn, XpState } from '@familydream/schemas';
+import type { Bucket, CashOut, VirtualTxn, XpState } from '@familydream/schemas';
 import { Button, Card, Pill, ProgressBar, Row, T, colors, font, radius, space } from '@familydream/ui';
 import { Banner } from '../shared/controls';
 import { BUCKET_META, fmt, safe } from '../shared/util';
+
+/** cash and store requests go through the same steps */
+export const REQUEST_STATE: Record<CashOut['state'], { text: string; color: string }> = {
+  WAITING: { text: 'Waiting for a yes', color: colors.orange },
+  OWED: { text: 'Approved: cash is coming', color: colors.blue },
+  DELIVERED: { text: 'Got it ✓', color: colors.green },
+  DECLINED: { text: 'Not this time', color: colors.red },
+};
 
 export function LevelBadge({ xp, compact }: { xp: XpState; compact?: boolean }) {
   const into = Math.max(0, xp.intoLevel);
@@ -54,6 +62,9 @@ const TXN_META: Record<VirtualTxn['type'], { emoji: string; label: string }> = {
   LOAN_PAYMENT: { emoji: '📆', label: 'Loan payment' },
   INVEST_BUY: { emoji: '🌱', label: 'Bought fund' },
   INVEST_SELL: { emoji: '💰', label: 'Sold fund' },
+  CASH_OUT: { emoji: '💵', label: 'Cashed out' },
+  MATCH: { emoji: '🤝', label: 'Family match' },
+  STORE: { emoji: '🏪', label: 'Family store' },
 };
 
 export function TxnRow({ t }: { t: VirtualTxn }) {
