@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Feature, type ChildSettings, type Member } from '@familydream/schemas';
-import { Avatar, Button, Card, EmptyState, Field, Pill, Row, Stepper, T, ToggleRow, colors, space } from '@familydream/ui';
+import { Feature, SAVINGS_PRESETS, overCapApr, type ChildSettings, type Member } from '@familydream/schemas';
+import { Avatar, Button, Card, ChipGroup, Divider, EmptyState, Field, Pill, Row, Stepper, T, ToggleRow, colors, space, inUnit, withSymbol, example, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { ErrorCard, FormError, Grid, LoadingCards, Page, SectionHeader } from '@/components/shell/Page';
 import { KidLinks } from '@/components/real/KidLinks';
 import { EditMemberCard, RemoveMemberCard } from '@/components/onboarding/ManageMember';
-import { centsToInput, parseDollarsToCents, parsePercent, rateToInput } from '@/components/real/format';
+import { centsToInput, money, parseDollarsToCents, parsePercent, pct, rateToInput } from '@/components/real/format';
+import { nextInterest, periodName } from '@/components/real/savings';
+import { useAuth } from '@/lib/auth';
 
 const FEATURE_META: Record<Feature, { label: string; emoji: string; blurb: string }> = {
   save: { label: 'Save', emoji: '🐖', blurb: 'Savings bucket that earns interest' },
@@ -33,31 +35,42 @@ export default function ChildControls() {
 }
 
 function ControlsForm({ member, settings }: { member: Member; settings: ChildSettings }) {
+  const period = periodName(useAuth().family?.gameClockMode);
   const save = useApiMutation('updateChildSettings', { invalidate: ['family', 'gameOverview'] });
   const [features, setFeatures] = useState<Feature[]>(settings.visibleFeatures);
   const [allowance, setAllowance] = useState(centsToInput(settings.allowanceCents));
   const [savePct, setSavePct] = useState(Math.round(settings.allowanceSavePercent * 100));
   const [apr, setApr] = useState(rateToInput(settings.savingsApr));
+  const [capped, setCapped] = useState(settings.savingsCapCents != null);
+  const [cap, setCap] = useState(centsToInput(settings.savingsCapCents ?? scaled(500_00)));
   const [loanLimit, setLoanLimit] = useState(centsToInput(settings.loanLimitCents));
   const [loanApr, setLoanApr] = useState(rateToInput(settings.loanApr));
   const [spendRule, setSpendRule] = useState(settings.approvalRules.spendOverCents != null);
-  const [spendOver, setSpendOver] = useState(centsToInput(settings.approvalRules.spendOverCents ?? 2000));
+  const [spendOver, setSpendOver] = useState(centsToInput(settings.approvalRules.spendOverCents ?? scaled(2000)));
   const [rules, setRules] = useState({ loans: settings.approvalRules.loans, investments: settings.approvalRules.investments, withdrawals: settings.approvalRules.withdrawals });
+  const [autopay, setAutopay] = useState(settings.autopay);
+  const [cashOut, setCashOut] = useState(settings.cashOut);
+  const [matchPct, setMatchPct] = useState(Math.round(settings.matchPercent * 100));
+  const [matchCap, setMatchCap] = useState(centsToInput(settings.matchCapCents || scaled(500)));
   const [saved, setSaved] = useState(false);
 
   useEffect(() => { if (saved) { const t = setTimeout(() => setSaved(false), 2500); return () => clearTimeout(t); } }, [saved]);
 
   const allowanceCents = parseDollarsToCents(allowance);
   const aprVal = parsePercent(apr);
+  const capCents = capped ? parseDollarsToCents(cap) : null;
   const loanLimitCents = parseDollarsToCents(loanLimit);
   const loanAprVal = parsePercent(loanApr);
   const spendOverCents = spendRule ? parseDollarsToCents(spendOver) : null;
+  const matchCapCents = parseDollarsToCents(matchCap);
   const errs = {
-    allowance: allowanceCents == null ? 'Enter an amount like 10.00' : null,
+    matchCap: matchPct > 0 && !matchCapCents ? `Enter an amount like ${example(500)}` : null,
+    allowance: allowanceCents == null ? `Enter an amount like ${example(1000)}` : null,
     apr: aprVal == null ? 'Enter a rate from 0 to 100' : null,
-    loanLimit: loanLimitCents == null ? 'Enter an amount like 50.00' : null,
+    cap: capped && !capCents ? `Enter an amount like ${example(50000)}` : null,
+    loanLimit: loanLimitCents == null ? `Enter an amount like ${example(5000)}` : null,
     loanApr: loanAprVal == null ? 'Enter a rate from 0 to 100' : null,
-    spendOver: spendRule && spendOverCents == null ? 'Enter an amount like 20.00' : null,
+    spendOver: spendRule && spendOverCents == null ? `Enter an amount like ${example(2000)}` : null,
   };
   const valid = !Object.values(errs).some(Boolean);
 
@@ -73,8 +86,13 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
           allowanceCents,
           allowanceSavePercent: savePct / 100,
           savingsApr: aprVal,
+          savingsCapCents: capCents,
           loanLimitCents,
           loanApr: loanAprVal,
+          autopay,
+          cashOut,
+          matchPercent: matchPct / 100,
+          ...(matchCapCents != null ? { matchCapCents } : {}),
           approvalRules: { spendOverCents: spendRule ? spendOverCents : null, ...rules },
         },
       },
@@ -118,17 +136,44 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
         <View style={{ gap: space.lg }}>
           <Card style={{ gap: space.md }}>
             <SectionHeader title="Allowance" />
-            <Field label="Allowance per game month ($)" value={allowance} onChangeText={setAllowance} keyboardType="decimal-pad" error={errs.allowance} accessibilityLabel="Allowance per game month in dollars" />
+            <Field label={withSymbol('Allowance per game month')} value={allowance} onChangeText={setAllowance} keyboardType="decimal-pad" error={errs.allowance} accessibilityLabel={inUnit('Allowance per game month')} />
             <T variant="label">Auto-save portion</T>
             <Stepper label="Percent of allowance auto-saved" value={savePct} onChange={setSavePct} step={5} min={0} max={100} format={(v) => `${v}%`} />
             <T variant="caption">{savePct}% goes straight to Save, {100 - savePct}% to Spend.</T>
           </Card>
           <Card style={{ gap: space.md }}>
             <SectionHeader title="Family Bank" />
+            <ChipGroup
+              label="Savings interest"
+              value={SAVINGS_PRESETS.find((p) => p.apr === aprVal && (p.capCents == null ? null : scaled(p.capCents)) === capCents)?.id ?? null}
+              onChange={(id) => {
+                const p = SAVINGS_PRESETS.find((x) => x.id === id)!;
+                setApr(rateToInput(p.apr));
+                setCapped(p.capCents != null);
+                if (p.capCents != null) setCap(centsToInput(scaled(p.capCents)));
+              }}
+              options={SAVINGS_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+            />
             <Field label="Savings interest (APR %)" value={apr} onChangeText={setApr} keyboardType="decimal-pad" error={errs.apr} accessibilityLabel="Savings interest rate percent" />
-            <T variant="caption">A generous rate (like 5–10%) makes growth easy to see.</T>
-            <Field label="Loan limit ($)" value={loanLimit} onChangeText={setLoanLimit} keyboardType="decimal-pad" error={errs.loanLimit} accessibilityLabel="Loan limit in dollars" />
+            <ToggleRow label="Limit the high rate" description="Only the first part of their savings earns it, so it can't get expensive" value={capped} onChange={setCapped} />
+            {capped ? <Field label={withSymbol('Rate applies to the first')} value={cap} onChangeText={setCap} keyboardType="decimal-pad" error={errs.cap} accessibilityLabel={inUnit('Savings amount that earns the full rate')} /> : null}
+            {aprVal != null && !errs.cap ? (
+              <T variant="caption">
+                {money(scaled(2000))} saved earns {money(nextInterest(scaled(2000), aprVal, capCents))} every {period}.
+                {capCents ? ` The first ${money(capCents)} earns ${money(nextInterest(capCents, aprVal, capCents))} at most; anything above it earns ${pct(overCapApr(aprVal))} a year.` : ''}
+              </T>
+            ) : null}
+            <Field label={withSymbol('Loan limit')} value={loanLimit} onChangeText={setLoanLimit} keyboardType="decimal-pad" error={errs.loanLimit} accessibilityLabel={inUnit('Loan limit')} />
             <Field label="Loan interest (APR %)" value={loanApr} onChangeText={setLoanApr} keyboardType="decimal-pad" error={errs.loanApr} accessibilityLabel="Loan interest rate percent" />
+            <ToggleRow label="Pay loans automatically" description="Takes the payment from Spend each month. Turn off so they learn to remember it themselves" value={autopay} onChange={setAutopay} />
+          </Card>
+          <Card style={{ gap: space.md }}>
+            <SectionHeader title="Real rewards" />
+            <T variant="label">Family match</T>
+            <Stepper label="Percent added to money moved into Save" value={matchPct} onChange={setMatchPct} step={25} min={0} max={100} format={(v) => (v ? `${v}%` : 'Off')} />
+            <T variant="caption">{matchPct ? `For every ${money(scaled(100))} moved into Save, the family adds ${money(scaled(matchPct))}. Taking it out again lowers the match.` : 'Add a bonus when they choose to save, like an employer match.'}</T>
+            {matchPct ? <Field label={withSymbol("Most you'll add per game month")} value={matchCap} onChangeText={setMatchCap} keyboardType="decimal-pad" error={errs.matchCap} accessibilityLabel={inUnit('Match limit per game month')} /> : null}
+            <ToggleRow label="Cash out" description="They can ask to swap play money for real cash. You always approve, then hand it over" value={cashOut} onChange={setCashOut} />
           </Card>
         </View>
       </Grid>
@@ -138,7 +183,7 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
         <ToggleRow label="Big spends" description="Spending above an amount you choose" value={spendRule} onChange={setSpendRule} />
         {spendRule ? (
           <View style={{ paddingBottom: space.sm }}>
-            <Field label="Ask me when spending more than ($)" value={spendOver} onChangeText={setSpendOver} keyboardType="decimal-pad" error={errs.spendOver} accessibilityLabel="Spending approval threshold in dollars" />
+            <Field label={withSymbol('Ask me when spending more than')} value={spendOver} onChangeText={setSpendOver} keyboardType="decimal-pad" error={errs.spendOver} accessibilityLabel={inUnit('Spending approval threshold')} />
           </View>
         ) : null}
         <ToggleRow label="All loans" description="Family Bank loan requests" value={rules.loans} onChange={(v) => setRules((r) => ({ ...r, loans: v }))} />
@@ -161,6 +206,7 @@ function ControlsForm({ member, settings }: { member: Member; settings: ChildSet
 
 function ChangePinCard({ member }: { member: Member }) {
   const setPin = useApiMutation('setChildPin', { invalidate: [] });
+  const unlock = useApiMutation('unlockChild', { invalidate: [] });
   const [pin, setPinValue] = useState('');
   const [done, setDone] = useState(false);
   const valid = /^\d{4}$/.test(pin);
@@ -181,7 +227,12 @@ function ChangePinCard({ member }: { member: Member }) {
         />
       </Row>
       {done ? <T variant="caption" color={colors.positive}>✅ PIN updated. Tell {member.displayName} the new one.</T> : null}
-      <FormError error={setPin.error} />
+      <Divider />
+      <T>Locked out after too many wrong tries? Let them try again straight away.</T>
+      <Row wrap>
+        <Button title={unlock.isSuccess ? 'Unlocked ✓' : 'Unlock PIN sign-in'} kind="secondary" loading={unlock.isPending} onPress={() => unlock.mutate({ params: { id: member.id } })} />
+      </Row>
+      <FormError error={setPin.error ?? unlock.error} />
     </Card>
   );
 }

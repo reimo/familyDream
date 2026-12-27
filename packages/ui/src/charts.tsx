@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { moneySymbol, toUnits } from './money';
 import { colors, font, space } from './tokens';
 
 const AXIS = colors.muted;
 const fmtDefault = (v: number) => {
-  const d = v / 100;
+  const d = toUnits(v);
   const a = Math.abs(d);
-  if (a >= 1_000_000) return `$${(d / 1_000_000).toFixed(1)}M`;
-  if (a >= 10_000) return `$${Math.round(d / 1000)}K`;
-  if (a >= 1000) return `$${(d / 1000).toFixed(1)}K`;
-  return `$${Math.round(d)}`;
+  const s = moneySymbol();
+  if (a >= 1_000_000) return `${s}${(d / 1_000_000).toFixed(1)}M`;
+  if (a >= 10_000) return `${s}${Math.round(d / 1000)}K`;
+  if (a >= 1000) return `${s}${(d / 1000).toFixed(1)}K`;
+  return `${s}${Math.round(d)}`;
 };
 
 /** Measures its own width so charts are responsive on web and native. */

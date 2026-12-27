@@ -22,8 +22,8 @@ export function ApprovalRow({ item, onDecide, busy }: { item: ApprovalItem; onDe
         <Money cents={item.amountCents} variant="heading" />
       </Row>
       <Row gap={space.sm}>
-        <Button title="Approve" icon="✓" onPress={() => onDecide('APPROVE')} disabled={busy} style={{ flex: 1 }} />
-        <Button title="Decline" kind="secondary" onPress={() => onDecide('REJECT')} disabled={busy} style={{ flex: 1 }} />
+        <Button title="Approve" accessibilityLabel={`Approve ${item.title} for ${item.requester.displayName}`} icon="✓" onPress={() => onDecide('APPROVE')} disabled={busy} style={{ flex: 1 }} />
+        <Button title="Decline" accessibilityLabel={`Decline ${item.title} for ${item.requester.displayName}`} kind="secondary" onPress={() => onDecide('REJECT')} disabled={busy} style={{ flex: 1 }} />
       </Row>
     </View>
   );

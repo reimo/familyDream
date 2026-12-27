@@ -1,7 +1,9 @@
 import { getAchievement } from '@familydream/content';
+import { convertText } from '@familydream/finance';
 import { evaluateAchievements, xpState, type MemberStats } from '@familydream/game';
 import type { Tx } from '../db';
 import { notify } from '../lib/notify';
+import { currencyInfo } from '@familydream/schemas';
 import { addXp, creditFor, loadMember, memberConfig } from './core';
 import { checkGoals } from './goals';
 
@@ -70,11 +72,12 @@ export async function memberStats(tx: Tx, userId: string, month: number): Promis
 export async function evaluateFor(tx: Tx, userId: string, month: number, now: Date = new Date()): Promise<string[]> {
   await checkGoals(tx, userId, now);
   const unlocked: string[] = [];
+  const currency = currencyInfo((await loadMember(tx, userId)).family.currency);
   // a few passes: achievement xp can raise the level, which can unlock level achievements
   for (let pass = 0; pass < 3; pass++) {
     const already = (await tx.achievementUnlock.findMany({ where: { userId }, select: { achievementId: true } })).map((a) => a.achievementId);
     const stats = await memberStats(tx, userId, month);
-    const fresh = evaluateAchievements(stats, already).filter((id) => !already.includes(id));
+    const fresh = evaluateAchievements(stats, already, currency.scale).filter((id) => !already.includes(id));
     if (fresh.length === 0) break;
     for (const id of fresh) {
       await tx.achievementUnlock.create({ data: { userId, achievementId: id } });
@@ -83,7 +86,7 @@ export async function evaluateFor(tx: Tx, userId: string, month: number, now: Da
       await notify(tx, userId, {
         kind: 'ACHIEVEMENT',
         title: `New trophy: ${a ? `${a.emoji} ${a.title}` : id}!`,
-        body: a?.description ?? 'You unlocked a new achievement.',
+        body: a ? convertText(a.description, currency) : 'You unlocked a new achievement.',
         link: '/trophies',
       });
       unlocked.push(id);

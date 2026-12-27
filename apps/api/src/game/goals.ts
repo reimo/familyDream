@@ -1,9 +1,9 @@
-import * as finance from '@familydream/finance';
 import type { KidGoal } from '@familydream/schemas';
 import type { Tx } from '../db';
 import type * as P from '../generated/prisma/client';
 import { notifyMemberAndParents } from '../lib/notify';
-import { balanceOf, memberConfig, money, type MemberConfig, type UserWithSettings } from './core';
+import { badRequest } from '../lib/errors';
+import { balanceOf, currencyOf, memberConfig, money, savingsInterest, type MemberConfig, type UserWithSettings } from './core';
 
 export const MAX_ACTIVE_GOALS = 10;
 /** projections stop after 10 years */
@@ -40,27 +40,39 @@ export async function savePace(tx: Tx, cfg: MemberConfig, month: number): Promis
   return Math.round(net / months);
 }
 
-/** game months until `balance` reaches `target` with a monthly deposit + monthly compounding (tick order); null if > 10 years */
-export function monthsToTarget(balance: number, target: number, monthlyDeposit: number, apr: number): number | null {
+/**
+ * Game months until `balance` reaches `target` with a monthly deposit + monthly compounding (tick order); null if
+ * > 10 years. `whole` is the entire SAVE bucket when `balance` is only a part of it: the savings cap covers the
+ * bucket as a whole, and every part earns its share of that interest.
+ */
+export function monthsToTarget(
+  balance: number, target: number, monthlyDeposit: number, savingsApr: number, savingsCapCents: number | null = null,
+  whole: { balance: number; deposit: number } = { balance, deposit: monthlyDeposit },
+): number | null {
   if (balance >= target) return 0;
   let bal = balance;
+  let save = whole.balance;
   for (let m = 1; m <= MAX_GOAL_MONTHS; m++) {
     bal += monthlyDeposit;
-    if (bal > 0) bal += finance.monthlyInterest(bal, apr);
+    save += whole.deposit;
+    const interest = savingsInterest(save, { savingsApr, savingsCapCents });
+    if (save > 0) bal += Math.round((bal * interest) / save);
+    save += interest;
     if (bal >= target) return m;
   }
   return null;
 }
 
-export function toKidGoal(g: P.KidGoal, save: number, monthsToGo: number | null): KidGoal {
+export function toKidGoal(g: P.KidGoal, monthsToGo: number | null): KidGoal {
   return {
     id: g.id,
     userId: g.userId,
     name: g.name,
     emoji: g.emoji,
     targetCents: g.targetCents,
-    // once reached it stays reached, even if SAVE later drops
-    progressCents: g.achievedAt ? g.targetCents : Math.min(Math.max(save, 0), g.targetCents),
+    savedCents: g.savedCents,
+    // once reached it stays reached, even after the money is spent on it
+    progressCents: g.achievedAt ? g.targetCents : Math.min(g.savedCents, g.targetCents),
     monthsToGo: g.achievedAt ? 0 : monthsToGo,
     achievedAt: g.achievedAt?.toISOString() ?? null,
     createdAt: g.createdAt.toISOString(),
@@ -69,20 +81,44 @@ export function toKidGoal(g: P.KidGoal, save: number, monthsToGo: number | null)
 
 export async function goalsFor(tx: Tx, user: UserWithSettings, month: number): Promise<KidGoal[]> {
   const cfg = memberConfig(user);
-  const [rows, save, pace] = await Promise.all([
+  const [rows, pace, save] = await Promise.all([
     tx.kidGoal.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
-    balanceOf(tx, user.id, 'SAVE'),
     savePace(tx, cfg, month),
+    balanceOf(tx, user.id, 'SAVE'),
   ]);
-  return rows.map((g) => toKidGoal(g, save, monthsToTarget(save, g.targetCents, pace, cfg.savingsApr)));
+  // new savings can only go to one goal at a time, so the estimate splits the pace between active goals
+  const share = Math.floor(pace / Math.max(1, rows.filter((g) => !g.achievedAt).length));
+  return rows.map((g) => toKidGoal(g, monthsToTarget(g.savedCents, g.targetCents, share, cfg.savingsApr, cfg.savingsCapCents, { balance: save, deposit: pace })));
 }
 
-/** mark goals the SAVE balance has reached (once each) and celebrate them */
+/** SAVE money not set aside for any goal */
+export async function unassignedSave(tx: Tx, userId: string): Promise<number> {
+  const [save, sum] = await Promise.all([
+    balanceOf(tx, userId, 'SAVE'),
+    tx.kidGoal.aggregate({ where: { userId }, _sum: { savedCents: true } }),
+  ]);
+  return Math.max(0, save - (sum._sum.savedCents ?? 0));
+}
+
+/** set SAVE money aside for a goal (positive) or free it again (negative) */
+export async function allocateToGoal(tx: Tx, goal: P.KidGoal, amountCents: number): Promise<void> {
+  if (amountCents < 0) {
+    if (-amountCents > goal.savedCents) throw badRequest("You can't take out more than this goal has", 'GOAL_UNDERFLOW');
+  } else {
+    if (goal.achievedAt) throw badRequest('You already reached this goal', 'GOAL_REACHED');
+    const free = await unassignedSave(tx, goal.userId);
+    if (amountCents > free) throw badRequest(`Only ${money(free, await currencyOf(tx, (await tx.user.findUniqueOrThrow({ where: { id: goal.userId } })).familyId))} in Save isn't set aside for a goal yet`, 'NOT_ENOUGH_UNASSIGNED');
+  }
+  // never more than the goal costs
+  const next = Math.min(goal.targetCents, goal.savedCents + amountCents);
+  await tx.kidGoal.update({ where: { id: goal.id }, data: { savedCents: next } });
+}
+
+/** mark goals whose set-aside money reached the target (once each) and celebrate them */
 export async function checkGoals(tx: Tx, userId: string, now: Date): Promise<void> {
   const open = await tx.kidGoal.findMany({ where: { userId, achievedAt: null } });
   if (!open.length) return;
-  const save = await balanceOf(tx, userId, 'SAVE');
-  const reached = open.filter((g) => save >= g.targetCents);
+  const reached = open.filter((g) => g.savedCents >= g.targetCents);
   if (!reached.length) return;
   const who = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { displayName: true, role: true, family: { select: { currency: true } } } });
   for (const g of reached) {

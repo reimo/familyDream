@@ -1,23 +1,23 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { fixedPaymentPayoff, minimumPaymentPayoff, type PayoffResult } from '@familydream/finance';
-import { LineChart, Row, T, colors, space } from '@familydream/ui';
+import { LineChart, Row, T, colors, space, scaled } from '@familydream/ui';
 import { ChartFallback, Takeaway } from '../shared/layout';
 import { PlayStepper } from '../shared/controls';
 import { fmt, pct, safe, say } from '../shared/util';
 import type { ExplainerProps } from './types';
 
 const MIN_PERCENT = 0.03;
-const MIN_FLOOR = 1000;
 
 function balances(r: PayoffResult, start: number) {
   return [start, ...r.schedule.map((s) => s.balance)];
 }
 const years = (m: number) => (m >= 24 ? `${(m / 12).toFixed(1)} years` : `${m} months`);
 
-export function MinPaymentTrap({ band, compact, balance = 50000, apr = 0.24 }: ExplainerProps & { balance?: number; apr?: number }) {
-  const [payment, setPayment] = useState(5000);
-  const minRes = useMemo(() => safe<PayoffResult | null>(() => minimumPaymentPayoff(balance, apr, MIN_PERCENT, MIN_FLOOR, 600), null), [balance, apr]);
+export function MinPaymentTrap({ band, compact, balance = scaled(50000), apr = 0.24 }: ExplainerProps & { balance?: number; apr?: number }) {
+  const MIN_FLOOR = scaled(1000);
+  const [payment, setPayment] = useState(() => scaled(5000));
+  const minRes = useMemo(() => safe<PayoffResult | null>(() => minimumPaymentPayoff(balance, apr, MIN_PERCENT, MIN_FLOOR, 600), null), [balance, apr, MIN_FLOOR]);
   const fixRes = useMemo(() => safe<PayoffResult | null>(() => fixedPaymentPayoff(balance, apr, payment, 600), null), [balance, apr, payment]);
 
   if (!minRes || !fixRes) return <ChartFallback />;
@@ -38,7 +38,7 @@ export function MinPaymentTrap({ band, compact, balance = 50000, apr = 0.24 }: E
       <T variant="caption">
         Play credit card: {fmt(balance)} owed at {pct(apr, 0)} APR. The minimum is {pct(MIN_PERCENT, 0)} of the balance (at least {fmt(MIN_FLOOR, { noCents: true })}) — about {fmt(firstMin)} to start.
       </T>
-      <PlayStepper label="Your monthly payment" value={payment} onChange={setPayment} min={1500} max={Math.max(20000, balance)} step={(v, d) => ((d === 1 ? v : v - 1) < 10000 ? 500 : 2500)} format={(v) => fmt(v, { noCents: true })} />
+      <PlayStepper label="Your monthly payment" value={payment} onChange={setPayment} min={scaled(1500)} max={Math.max(scaled(20000), balance)} step={(v, d) => ((d === 1 ? v : v - 1) < scaled(10000) ? scaled(500) : scaled(2500))} format={(v) => fmt(v, { noCents: true })} />
       <LineChart
         height={compact ? 170 : 210}
         xLabels={labels}

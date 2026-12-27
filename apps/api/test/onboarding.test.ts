@@ -18,7 +18,9 @@ describe('family sign-up', () => {
     });
     expect(r.status).toBe(200);
     expect(r.json.user).toMatchObject({ role: 'PARENT', displayName: 'Ada Okafor', email: 'ada@example.test', avatar: '🦒' });
-    expect(r.json.family).toMatchObject({ name: 'The Okafor Family', currency: 'USD', gameClockMode: 'DAILY', gameMonth: 0, joinCode: 'OKAFOR' });
+    expect(r.json.family).toMatchObject({ name: 'The Okafor Family', currency: 'USD', gameClockMode: 'WEEKLY', gameMonth: 0 });
+    // random: it must not be guessable from the family name
+    expect(r.json.family.joinCode).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
     token = r.json.accessToken;
     familyId = r.json.family.id;
     joinCode = r.json.family.joinCode;
@@ -42,7 +44,8 @@ describe('family sign-up', () => {
   it('gives a second family with the same name a different code', async () => {
     const r = await call(t.app, 'signup', { body: { familyName: 'Okafor', displayName: 'Bo', email: 'bo@example.test', password: 'correct horse' } });
     expect(r.status).toBe(200);
-    expect(r.json.family.joinCode).toBe('OKAFOR2');
+    expect(r.json.family.joinCode).not.toBe(joinCode);
+    expect(r.json.family.joinCode).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
   });
 
   it('refuses a taken email and weak input', async () => {

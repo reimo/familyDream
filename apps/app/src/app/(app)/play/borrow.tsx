@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { amortizationSchedule, loanPayment, type AmortizationRow } from '@familydream/finance';
 import type { Loan, LoanQuote } from '@familydream/schemas';
-import { Button, Card, EmptyState, Field, LineChart, Pill, ProgressBar, Row, T, colors, space } from '@familydream/ui';
+import { Button, Card, EmptyState, Field, LineChart, Pill, ProgressBar, Row, T, colors, space, amountToInput, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { CreditScoreView, ExplainerBoundary, MinPaymentTrap } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
@@ -43,6 +43,9 @@ export default function BorrowScreen() {
                 <SectionTitle emoji="⭐">Credit score</SectionTitle>
                 <T variant="caption">{say(band, { young: 'Your score shows how well you pay back. Higher is better!', mid: 'Lenders use this number (300–850) to decide if they trust you to pay back.', teen: 'A 300–850 score lenders use to price loans. Better score → bigger limits, lower rates.' })}</T>
                 <CreditScoreView credit={o.credit} band={band} />
+                {open.length === 0 && closed.length === 0 ? (
+                  <Takeaway>Never borrowing is fine! Your score just stays where it starts. It only moves once you have a loan to pay back.</Takeaway>
+                ) : null}
               </Card>
               <View style={{ gap: space.lg }}>
                 <Card style={{ gap: space.md }}>
@@ -71,7 +74,7 @@ export default function BorrowScreen() {
                   {open.length === 0 && closed.length === 0 ? (
                     <EmptyState emoji="🏦" title="No loans yet" body={say(band, { young: 'You can borrow from the Family Bank, but you must pay it back with a little extra.', mid: 'Borrowing costs interest — check the preview before you ask.' })} />
                   ) : null}
-                  {open.map((l) => <LoanCard key={l.id} loan={l} readOnly={readOnly} spend={walletOf(o, 'SPEND')} />)}
+                  {open.map((l) => <LoanCard key={l.id} loan={l} autopay={o.member.settings?.autopay ?? true} readOnly={readOnly} spend={walletOf(o, 'SPEND')} />)}
                   {closed.length ? <T variant="caption">🎉 Paid off: {closed.map((l) => l.purpose).join(', ')}</T> : null}
                 </Card>
               </View>
@@ -93,11 +96,10 @@ export default function BorrowScreen() {
                   )}
                 </Card>
               ) : null}
-              <Card style={{ gap: space.md }}>
+              {band === '6-9' ? null : <Card style={{ gap: space.md }}>
                 <SectionTitle emoji="🪤">The minimum payment trap</SectionTitle>
                 <T>
                   {say(band, {
-                    young: 'Credit cards let you pay a tiny bit each month. But the leftover keeps growing with interest!',
                     mid: 'Credit cards ask for a small "minimum payment". Paying only that keeps you in debt for years.',
                     teen: 'Minimum payments are a % of the balance, so they shrink as you pay — stretching the debt out and multiplying interest.',
                   })}
@@ -105,7 +107,7 @@ export default function BorrowScreen() {
                 <ExplainerBoundary>
                   <MinPaymentTrap band={band} />
                 </ExplainerBoundary>
-              </Card>
+              </Card>}
             </Columns>
           </Page>
         );
@@ -114,7 +116,7 @@ export default function BorrowScreen() {
   );
 }
 
-function LoanCard({ loan, readOnly, spend }: { loan: Loan; readOnly: boolean; spend: number }) {
+function LoanCard({ loan, autopay, readOnly, spend }: { loan: Loan; autopay: boolean; readOnly: boolean; spend: number }) {
   const pay = useApiMutation('payLoan');
   const amount = Math.min(loan.monthlyPaymentCents, loan.balanceCents);
   const paidOff = loan.principalCents > 0 ? 1 - loan.balanceCents / loan.principalCents : 0;
@@ -139,6 +141,7 @@ function LoanCard({ loan, readOnly, spend }: { loan: Loan; readOnly: boolean; sp
               </View>
             ))}
           </Row>
+          <T variant="caption">{autopay ? '🔁 Pays itself from Spend when the month ends. Keep enough in there!' : '✋ You make each payment yourself, before the month ends.'}</T>
           {!readOnly && loan.balanceCents > 0 ? (
             <>
               <Button mood="play" title={`Pay ${fmt(amount)}`} icon="💸" onPress={() => pay.mutate({ params: { id: loan.id }, body: { amountCents: amount } })} loading={pay.isPending} disabled={spend < amount} />
@@ -199,11 +202,11 @@ function LoanRequestForm({ quote, band }: { quote: LoanQuote; band: ReturnType<t
         </T>
         {quote.needsApproval ? <T variant="caption">✋ A grown-up will approve your loan before the money arrives.</T> : null}
       </View>
-      <AmountInput value={amount} onChange={setAmount} label="How much do you want to borrow?" quick={[...[1000, 2500, 5000].filter((x) => x < limit), limit]} />
+      <AmountInput value={amount} onChange={setAmount} label="How much do you want to borrow?" quick={[...[1000, 2500, 5000].map(scaled).filter((x) => x < limit), limit]} />
       {cents && cents > limit ? (
         <Row wrap gap={space.sm} style={{ alignItems: 'center' }}>
           <T variant="caption" color={colors.negative}>That's over your limit of {fmt(limit)}.</T>
-          <Button mood="play" kind="ghost" title={`Use ${fmt(limit)}`} onPress={() => setAmount((limit / 100).toFixed(2))} style={{ paddingHorizontal: 0 }} />
+          <Button mood="play" kind="ghost" title={`Use ${fmt(limit)}`} onPress={() => setAmount(amountToInput(limit))} style={{ paddingHorizontal: 0 }} />
         </Row>
       ) : null}
       <ChipSelect label="Pay it back over" value={term} onChange={setTerm} options={[3, 6, 12, 24].map((m) => ({ value: m, label: `${m} months` }))} />

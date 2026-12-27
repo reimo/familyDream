@@ -32,7 +32,9 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
   it('auth + family', async () => {
     const login = await ok('login', { body: { email: 'parent@familydream.test', password: 'demo1234' } });
     const profiles = await ok('familyProfiles', { params: { code: 'RIVERA' } });
-    await ok('pinLogin', { body: { familyCode: 'RIVERA', userId: profiles.profiles[0].id, pin: '1234' } });
+    const pin = await ok('pinLogin', { body: { familyCode: 'RIVERA', userId: profiles.profiles[0].id, pin: '1234' } });
+    expect(await ok('deviceProfiles', { body: { deviceToken: pin.deviceToken } })).toEqual(profiles);
+    await ok('config');
     const ref = await ok('refresh', { body: { refreshToken: login.refreshToken } });
     await ok('me', { token: parent });
     await ok('me', { token: mia });
@@ -101,6 +103,7 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
       token: parent,
       body: { assigneeId: t.ids.mia, title: 'Rake leaves', emoji: '🍂', rewardCents: 300, recurring: false },
     });
+    await ok('updateChore', { token: parent, params: { id: chore.id }, body: { rewardCents: 350 } });
     await ok('completeChore', { token: mia, params: { id: chore.id } });
     const loans = await ok('listLoans', { token: mia });
     const active = loans.find((l: { status: string }) => l.status === 'ACTIVE');
@@ -126,6 +129,14 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
     await ok('addChild', { token: s.accessToken, body: { displayName: 'Kit', birthYear: new Date().getFullYear() - 10, avatar: '🐙', pin: '4321' } });
     const kid = (await ok('family', { token: s.accessToken })).members.find((m: { role: string }) => m.role === 'CHILD');
     await ok('setChildPin', { token: s.accessToken, params: { id: kid.id }, body: { pin: '9999' } });
+    await ok('unlockChild', { token: s.accessToken, params: { id: kid.id } });
+    const { deviceToken } = await ok('pinLogin', { body: { familyCode: s.family.joinCode, userId: kid.id, pin: '9999' } });
+    expect((await ok('rotateFamilyCode', { token: s.accessToken })).joinCode).not.toBe(s.family.joinCode);
+    await ok('deviceProfiles', { body: { deviceToken } });
+    const [device] = await ok('listDevices', { token: s.accessToken });
+    await ok('removeDevice', { token: s.accessToken, params: { id: device.id } });
+    const c = await ok('createChore', { token: s.accessToken, body: { assigneeId: kid.id, title: 'Dust', emoji: '🧹', rewardCents: 100, recurring: true } });
+    await ok('deleteChore', { token: s.accessToken, params: { id: c.id } });
     await ok('addParent', { token: s.accessToken, body: { displayName: 'Robin', email: 'robin@contract.test', password: 'longenough', avatar: '🦉' } });
   });
 
@@ -166,6 +177,12 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
     expect(dry.rows.filter((r: { status: string }) => r.status === 'new')).toHaveLength(2);
     const done = await ok('importTransactions', { token: parent, body: { accountId: checking.id, csv, dryRun: false } });
     expect(done.imported).toBe(2);
+    const accounts = await ok('listAccounts', { token: parent });
+    const savings = accounts.find((a: { type: string }) => a.type === 'SAVINGS');
+    const pair = await ok('createTransfer', { token: parent, body: { fromAccountId: checking.id, toAccountId: savings.id, amountCents: 1234, date: '2026-12-04' } });
+    await ok('unlinkTransfer', { token: parent, body: { transactionId: pair.from.id } });
+    expect(await ok('transferSuggestions', { token: parent })).toHaveLength(1);
+    await ok('linkTransfer', { token: parent, body: { transactionIds: [pair.from.id, pair.to.id] } });
     const [goal] = await ok('listGoals', { token: parent });
     const g = await ok('contributeToGoal', { token: parent, params: { id: goal.id }, body: { amountCents: 2500 } });
     expect(g.savedCents).toBe(goal.savedCents + 2500);
@@ -178,6 +195,29 @@ describe('every endpoint returns contract-shaped data for the seeded family', ()
     const g = await ok('createKidGoal', { token: mia, body: { name: 'Skateboard', emoji: '🛹', targetCents: 4000 } });
     expect((await ok('listKidGoals', { token: mia })).some((x: { id: string }) => x.id === g.id)).toBe(true);
     await ok('listKidGoals', { token: parent, query: { userId: t.ids.mia } });
+    await ok('allocateKidGoal', { token: mia, params: { id: g.id }, body: { amountCents: 100 } });
+    const cash = await ok('requestCashOut', { token: mia, body: { amountCents: 100 } });
+    await ok('decide', { token: parent, params: { kind: 'TXN', id: cash.id }, body: { decision: 'APPROVE' } });
+    await ok('markCashDelivered', { token: parent, params: { id: cash.id } });
+    expect((await ok('listCashOuts', { token: mia }))[0].state).toBe('DELIVERED');
+    const [reward] = await ok('listStoreItems', { token: mia });
+    const order = await ok('requestStoreItem', { token: mia, params: { id: reward.id } });
+    await ok('decide', { token: parent, params: { kind: 'TXN', id: order.id }, body: { decision: 'APPROVE' } });
+    await ok('markStoreDelivered', { token: parent, params: { id: order.id } });
+    expect((await ok('listStoreOrders', { token: mia }))[0].state).toBe('DELIVERED');
+    const item = await ok('createStoreItem', { token: parent, body: { title: 'Sticker', emoji: '🎁', priceCents: 100 } });
+    await ok('updateStoreItem', { token: parent, params: { id: item.id }, body: { hidden: true } });
+    await ok('deleteStoreItem', { token: parent, params: { id: item.id } });
+    await ok('setAllowanceDay', { token: parent, body: { day: 6, timeZone: 'Europe/Paris' } });
+    await ok('runBalanceCheck', { token: parent });
+    expect((await ok('balanceCheck', { token: parent })).issues).toEqual([]);
+    await ok('monthRecap', { token: mia });
+    await ok('checkIn', { token: parent });
+    await ok('completeCheckIn', { token: parent });
+    await ok('pushKey', { token: mia });
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+    await ok('pushSubscribe', { token: mia, body: { endpoint, keys: { p256dh: 'p', auth: 'a' } } });
+    await ok('pushUnsubscribe', { token: mia, body: { endpoint } });
     await ok('deleteKidGoal', { token: mia, params: { id: g.id } });
     const n = await ok('notifications', { token: parent });
     expect(n.items.length).toBeGreaterThan(0);

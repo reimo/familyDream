@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
+    "start": "NODE_ENV=production tsx src/server.ts",
     "build": "prisma generate >/dev/null && tsc -p . --noEmit",
     "typecheck": "prisma generate >/dev/null && tsc -p . --noEmit",
     "test": "vitest run",
@@ -14,7 +14,12 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma generate && tsx scripts/rm-db.ts && prisma migrate deploy && tsx prisma/seed.ts",
     "db:migrate": "prisma migrate dev",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "db:migrate:deploy": "prisma generate && prisma migrate deploy",
+    "home:setup": "tsx scripts/home-setup.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "reset-link": "tsx scripts/reset-link.ts"
   },
   "dependencies": {
     "@familydream/content": "workspace:*",
@@ -22,6 +27,7 @@
     "@familydream/game": "workspace:*",
     "@familydream/schemas": "workspace:*",
     "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^11.0.0",
     "@libsql/client": "^0.18.0",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-libsql": "7.10.1",
@@ -29,10 +35,14 @@
     "dotenv": "^18.0.10",
     "fastify": "^5.12.8",
     "jose": "^6.3.0",
+    "nodemailer": "^11.4.0",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
+    "@types/web-push": "^3.6.4",
     "prisma": "7.10.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",

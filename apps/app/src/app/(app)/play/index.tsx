@@ -2,11 +2,15 @@ import { Text, View } from 'react-native';
 import { Button, Card, Pill, Row, T, colors, font, space } from '@familydream/ui';
 import type { Bucket } from '@familydream/schemas';
 import { AchievementCelebration, ActivityList, BucketCard, LevelBadge, PendingNotice } from '@/features/game/components';
+import { RecapCard } from '@/features/game/Recap';
 import { featureOn, useBand, useCelebrateAchievements, useGame, useGo, useViewing, walletOf } from '@/features/game/hooks';
 import { Columns, Grid, NavCard, Page, QueryGate, SectionTitle, useWide } from '@/features/shared/layout';
 import { Banner } from '@/features/shared/controls';
 import { AccountButton } from '@/components/shell/AccountButton';
 import { useWindowDimensions } from 'react-native';
+import { nextInterest, periodName } from '@/components/real/savings';
+import { useApiQuery } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { fmt, pct, say } from '@/features/shared/util';
 
 export default function PlayHome() {
@@ -14,6 +18,8 @@ export default function PlayHome() {
   const { userId, readOnly } = useViewing();
   const q = useGame(userId);
   const go = useGo(userId);
+  const store = useApiQuery('listStoreItems');
+  const period = periodName(useAuth().family?.gameClockMode);
   const band = useBand(q.data?.member);
   const { wide } = useWide();
   const celebrate = useCelebrateAchievements(q.data?.newAchievements, !readOnly);
@@ -28,6 +34,8 @@ export default function PlayHome() {
         const activeLoans = o.loans.filter((l) => l.status === 'ACTIVE');
         const young = band === '6-9';
         const width = winWidth;
+        const growth = nextInterest(walletOf(o, 'SAVE'), o.savingsApr, o.savingsCapCents);
+        const rewards = (store.data ?? []).filter((it) => !it.hidden);
 
         return (
           <Page topInset onRefresh={() => q.refetch()} refreshing={q.isRefetching}>
@@ -55,7 +63,7 @@ export default function PlayHome() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <T variant="caption">ALL MY MONEY</T>
                   <Text style={{ fontSize: 40, fontWeight: font.weight.heavy, color: colors.ink, fontVariant: ['tabular-nums'] }} accessibilityLabel={`Total ${fmt(o.totalCents)}`}>{fmt(o.totalCents)}</Text>
-                  {on('save') ? <T variant="caption">Save earns {pct(o.savingsApr)} a year · {fmt(o.interestEarnedCents)} interest so far</T> : null}
+                  {on('save') ? <T variant="caption">Save earns {pct(o.savingsApr / 12)} every {period}{growth ? ` · about +${fmt(growth)} next time` : ''} · {fmt(o.interestEarnedCents)} interest so far</T> : null}
                 </View>
                 <View style={{ flex: 1 }}><LevelBadge xp={o.xp} /></View>
               </View>
@@ -83,6 +91,8 @@ export default function PlayHome() {
               </Row>
             ) : null}
 
+            <RecapCard userId={userId} />
+
             <Columns>
               <View style={{ gap: space.md }}>
                 <SectionTitle emoji="🎯">Explore</SectionTitle>
@@ -92,6 +102,8 @@ export default function PlayHome() {
                 ) : null}
                 {on('invest') ? <NavCard emoji="🌱" color={colors.bucket.INVEST} title="Invest" body={o.holdings.length ? `${o.holdings.length} fund${o.holdings.length > 1 ? 's' : ''} · ${fmt(o.holdings.reduce((s, h) => s + h.valueCents, 0))}` : 'Try the three play funds'} onPress={() => go('/play/invest')} /> : null}
                 {on('budget') ? <NavCard emoji="📋" color={colors.teal} title="Budget" body="Plan this month's money" onPress={() => go('/play/budget')} /> : null}
+                {m.role === 'CHILD' && rewards.length ? <NavCard emoji="🏪" color={colors.orange} title="Family store" body={say(band, { young: 'Get something fun with your money!', mid: `${rewards.length} reward${rewards.length > 1 ? 's' : ''} to buy with Spend money` })} onPress={() => go('/play/store')} /> : null}
+                {m.role === 'CHILD' && m.settings?.cashOut ? <NavCard emoji="💵" color={colors.green} title="Cash" body={say(band, { young: 'Swap play money for real money!', mid: 'Swap Spend money for real cash' })} onPress={() => go('/play/cash')} /> : null}
               </View>
               <Card style={{ gap: space.sm }}>
                 <SectionTitle emoji="🕑">Recent activity</SectionTitle>

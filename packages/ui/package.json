@@ -11,6 +11,7 @@
     "build": "tsc -p .",
     "typecheck": "tsc -p ."
   },
+  "dependencies": { "@familydream/finance": "workspace:*" },
   "peerDependencies": {
     "react": "*",
     "react-native": "*",

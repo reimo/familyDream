@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Button, Card, ChipGroup, Field, T, colors, space } from '@familydream/ui';
+import { Button, Card, ChipGroup, Field, T, colors, space, inUnit, withSymbol, example, formatShort, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { FormError, Page, QueryView } from '@/components/shell/Page';
 import { KidPicker } from '@/components/real/KidPicker';
-import { money, parseDollarsToCents } from '@/components/real/format';
+import { centsToInput, money, parseDollarsToCents } from '@/components/real/format';
 
 const QUICK = [100, 500, 1000, 2000];
 const REASONS = ['Great report card 📚', 'Helping out 🤝', 'Being kind 💛', 'Birthday 🎂'];
@@ -18,7 +18,7 @@ export default function RewardScreen() {
   const [touched, setTouched] = useState(false);
 
   const cents = parseDollarsToCents(amount);
-  const errs = { kid: !kid ? 'Pick a kid' : null, amount: cents == null || cents <= 0 ? 'Enter an amount like 5.00' : null, memo: !memo.trim() ? 'Say what it’s for' : null };
+  const errs = { kid: !kid ? 'Pick a kid' : null, amount: cents == null || cents <= 0 ? `Enter an amount like ${example(500)}` : null, memo: !memo.trim() ? 'Say what it’s for' : null };
   const valid = !Object.values(errs).some(Boolean);
 
   return (
@@ -38,8 +38,8 @@ export default function RewardScreen() {
             <Card style={{ gap: space.lg, maxWidth: 640 }}>
               <KidPicker kids={kids} value={kid} onChange={(id) => { setKid(id); setDone(null); }} />
               {touched && errs.kid ? <T variant="caption" color={colors.negative}>{errs.kid}</T> : null}
-              <Field label="Amount ($)" value={amount} onChangeText={(t) => { setAmount(t); setDone(null); }} keyboardType="decimal-pad" placeholder="5.00" error={touched ? errs.amount : null} accessibilityLabel="Reward amount in dollars" />
-              <ChipGroup value={cents != null ? String(cents) : null} onChange={(v) => setAmount((Number(v) / 100).toFixed(2))} options={QUICK.map((c) => ({ value: String(c), label: money(c).replace('.00', '') }))} />
+              <Field label={withSymbol('Amount')} value={amount} onChangeText={(t) => { setAmount(t); setDone(null); }} keyboardType="decimal-pad" placeholder={example(500)} error={touched ? errs.amount : null} accessibilityLabel={inUnit('Reward amount')} />
+              <ChipGroup value={cents != null ? String(cents) : null} onChange={(v) => setAmount(centsToInput(Number(v)))} options={QUICK.map(scaled).map((c) => ({ value: String(c), label: formatShort(c) }))} />
               <Field label="What's it for?" value={memo} onChangeText={setMemo} placeholder="e.g. Great report card" error={touched ? errs.memo : null} accessibilityLabel="Reason for the reward" />
               <ChipGroup value={null} onChange={setMemo} options={REASONS.map((r) => ({ value: r, label: r }))} />
               <FormError error={reward.error} />

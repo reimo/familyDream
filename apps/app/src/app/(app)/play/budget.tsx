@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { KID_SPEND_CATEGORIES, type BudgetPlan } from '@familydream/schemas';
-import { BarChart, Button, Card, Row, T, colors, space } from '@familydream/ui';
+import { BarChart, Button, Card, Row, T, colors, space, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { Budget503020, ExplainerBoundary } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
@@ -10,8 +10,8 @@ import { Columns, Page, QueryGate, SectionTitle, Takeaway } from '@/features/sha
 import { PlayStepper } from '@/features/shared/controls';
 import { fmt, say } from '@/features/shared/util';
 
-const EMOJI: Record<string, string> = { Toys: '🧸', Games: '🎮', Snacks: '🍿', Books: '📚', Clothes: '👕', Outings: '🎡', Gifts: '🎁', Other: '✨', Save: '🐷', Give: '💝' };
-const step = (v: number, d: 1 | -1) => ((d === 1 ? v : v - 1) < 2000 ? 100 : 500);
+const EMOJI: Record<string, string> = { Toys: '🧸', Games: '🎮', Snacks: '🍿', Books: '📚', Clothes: '👕', Outings: '🎡', Gifts: '🎁', Store: '🏪', Other: '✨', Save: '🐷', Give: '💝' };
+const step = (v: number, d: 1 | -1) => scaled((d === 1 ? v : v - 1) < scaled(2000) ? 100 : 500);
 
 export default function BudgetScreen() {
   const { userId, readOnly } = useViewing();
@@ -24,7 +24,7 @@ export default function BudgetScreen() {
       {() => {
         const o = q.data!;
         if (!featureOn(o.member, 'budget')) return <FeatureLocked feature="Budgeting" />;
-        const cats: string[] = [...KID_SPEND_CATEGORIES, ...(featureOn(o.member, 'save') ? ['Save'] : []), ...(featureOn(o.member, 'give') ? ['Give'] : [])];
+        const cats: string[] = [...KID_SPEND_CATEGORIES, ...(o.member.role === 'CHILD' ? ['Store'] : []), ...(featureOn(o.member, 'save') ? ['Save'] : []), ...(featureOn(o.member, 'give') ? ['Give'] : [])];
         const income = o.member.settings?.allowanceCents ?? 0;
         return (
           <BudgetBody
@@ -49,6 +49,7 @@ function BudgetBody({ plan, actual, cats, income, band, readOnly, onRefresh }: {
 }) {
   const [draft, setDraft] = useState<Record<string, number>>(() => Object.fromEntries(cats.map((c) => [c, plan.items.find((i) => i.category === c)?.plannedCents ?? 0])));
   const put = useApiMutation('putBudget');
+  const [sure, setSure] = useState(false);
   const total = Object.values(draft).reduce((s, v) => s + v, 0);
   const dirty = cats.some((c) => (plan.items.find((i) => i.category === c)?.plannedCents ?? 0) !== draft[c]);
   const actualOf = (c: string) => Math.abs(actual.find((a) => a.category === c)?.amount ?? 0);
@@ -71,20 +72,23 @@ function BudgetBody({ plan, actual, cats, income, band, readOnly, onRefresh }: {
       <Columns>
         <Card style={{ gap: space.md }}>
           <SectionTitle emoji="✏️">{readOnly ? 'The plan' : 'Plan this month'}</SectionTitle>
-          <T variant="caption">{say(band, { young: 'Decide how much goes to each thing before you spend.', mid: 'Give every dollar a job before the month starts.', teen: 'Allocate before you spend — then compare with what actually happened.' })}</T>
+          <T variant="caption">{say(band, { young: 'Decide how much goes to each thing before you spend.', mid: 'Give all your money a job before the month starts.', teen: 'Allocate before you spend — then compare with what actually happened.' })}</T>
           {cats.map((c) => (
             readOnly ? (
               <Row key={c} style={{ justifyContent: 'space-between' }}><T>{EMOJI[c]} {c}</T><T variant="label">{fmt(draft[c]!)}</T></Row>
             ) : (
-              <PlayStepper key={c} label={`${EMOJI[c] ?? ''} ${c}`} value={draft[c]!} onChange={(v) => setDraft((d) => ({ ...d, [c]: v }))} min={0} max={1000000} step={step} format={(v) => fmt(v)} />
+              <PlayStepper key={c} label={`${EMOJI[c] ?? ''} ${c}`} value={draft[c]!} onChange={(v) => { setSure(false); setDraft((d) => ({ ...d, [c]: v })); }} min={0} max={scaled(1000000)} step={step} format={(v) => fmt(v)} />
             )
           ))}
           {!readOnly ? (
             <>
               {put.error ? <T color={colors.negative}>{errorMessage(put.error)}</T> : null}
               {put.isSuccess && !dirty ? <T color={colors.green}>Saved! ✅</T> : null}
-              <Button mood="play" title="Save my plan" icon="💾" disabled={!dirty} loading={put.isPending}
-                onPress={() => put.mutate({ body: { items: cats.map((c) => ({ category: c, plannedCents: draft[c]! })) } })} />
+              {sure && income && total > income ? (
+                <T color={colors.orange}>Your plan uses {fmt(total)}, but only {fmt(income)} comes in each month. That can work if you've saved some up or will earn more. Tap again to keep it.</T>
+              ) : null}
+              <Button mood="play" title={sure ? 'Yes, save my plan' : 'Save my plan'} icon="💾" disabled={!dirty} loading={put.isPending}
+                onPress={() => income && total > income && !sure ? setSure(true) : put.mutate({ body: { items: cats.map((c) => ({ category: c, plannedCents: draft[c]! })) } })} />
             </>
           ) : null}
         </Card>
@@ -112,7 +116,7 @@ function BudgetBody({ plan, actual, cats, income, band, readOnly, onRefresh }: {
       <Card style={{ gap: space.md }}>
         <SectionTitle emoji="🥧">The 50/30/20 rule</SectionTitle>
         <ExplainerBoundary>
-          <Budget503020 band={band} income={income || 2000} />
+          <Budget503020 band={band} income={income || scaled(2000)} />
         </ExplainerBoundary>
       </Card>
     </Page>

@@ -15,7 +15,7 @@ export default function AppLayout() {
   const showChores = useFeature('chores');
   const showLearn = useFeature('learn');
 
-  if (status === 'loading') return <Splash />;
+  if (status === 'loading' || status === 'offline') return <Splash />;
   if (status === 'signedOut') return <Redirect href="/welcome" />;
 
   // kids never see the parent's real-money or family-control screens

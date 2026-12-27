@@ -13,9 +13,11 @@ const ORDER: Record<Chore['status'], number> = { OPEN: 0, DONE: 1, PAID: 2 };
 
 export default function ChoresScreen() {
   const { userId, readOnly } = useViewing();
-  const { isParent } = useAuth();
+  const { isParent, user } = useAuth();
   const q = userId ? { query: { userId } } : {};
-  const chores = useApiQuery('listChores', q);
+  // without an id a parent would get the whole family's chores, which are managed on the Family screens
+  const mine = isParent && !userId && user ? { query: { userId: user.id } } : q;
+  const chores = useApiQuery('listChores', mine);
   const txns = useApiQuery('gameTxns', q);
   const game = useGame(userId);
   const band = useBand(game.data?.member);
@@ -24,7 +26,7 @@ export default function ChoresScreen() {
     <QueryGate loading={chores.isLoading} error={chores.error} onRetry={() => chores.refetch()}>
       {() => {
         if (game.data && !featureOn(game.data.member, 'chores')) return <FeatureLocked feature="Chores" />;
-        const list = [...(chores.data ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+        const list = (chores.data ?? []).filter((c) => !c.paused).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
         const earned = (txns.data ?? []).filter((t) => t.type === 'CHORE' && t.status === 'POSTED').reduce((s, t) => s + t.amountCents, 0);
         const open = list.filter((c) => c.status === 'OPEN');
         const waiting = list.filter((c) => c.status === 'DONE');

@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { T, colors, font, radius, space } from '@familydream/ui';
+import { useApiQuery } from '@/lib/api';
 import { AuthFrame } from '@/components/shell/AuthFrame';
 import { DemoHint } from '@/components/shell/DemoHint';
 
@@ -26,6 +27,7 @@ function Choice({ emoji, title, body, mood, onPress }: { emoji: string; title: s
 }
 
 export default function Welcome() {
+  const config = useApiQuery('config');
   return (
     <AuthFrame>
       <View style={{ gap: space.xs }}>
@@ -36,9 +38,9 @@ export default function Welcome() {
         <Choice emoji="🧑‍💼" title="I'm a parent" body="Sign in with your email" mood="real" onPress={() => router.push('/login')} />
         <Choice emoji="🧒" title="I'm a kid" body="Use your family code and PIN" mood="play" onPress={() => router.push('/kid')} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Create a family account" onPress={() => router.push('/signup')} style={{ alignItems: 'center', paddingVertical: space.sm }}>
+      {config.data?.signupOpen === false ? null : <Pressable accessibilityRole="button" accessibilityLabel="Create a family account" onPress={() => router.push('/signup')} style={{ alignItems: 'center', paddingVertical: space.sm }}>
         <Text style={{ color: colors.real.accent, fontWeight: font.weight.semibold, fontSize: font.size.md }}>New here? Create a family account →</Text>
-      </Pressable>
+      </Pressable>}
       <DemoHint />
     </AuthFrame>
   );

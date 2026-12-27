@@ -303,7 +303,7 @@ export const LESSONS_DATA: Lesson[] = [
       },
       {
         title: 'Think before you borrow',
-        body: 'Ask yourself: Do I really need this now? Can I make every payment? Sometimes saving up first is the better deal.',
+        body: 'Ask yourself: Do I really need this now? Can I make every payment? Saving up first is often the better deal. You never have to borrow to be good with money.',
         visual: null,
       },
     ],
@@ -335,7 +335,7 @@ export const LESSONS_DATA: Lesson[] = [
     title: 'The Minimum Payment Trap',
     emoji: '🪤',
     topic: 'borrowing',
-    ageBands: ['14+'],
+    ageBands: ['10-13', '14+'],
     minutes: 4,
     xp: 70,
     relatedFeature: 'borrow',
@@ -416,7 +416,7 @@ export const LESSONS_DATA: Lesson[] = [
       },
       {
         title: 'Build it slowly',
-        body: 'Pay every bill on time, borrow less than your limit, and be patient. Scores grow with a long record of good habits.',
+        body: 'Pay every bill on time, borrow less than your limit, and be patient. Never borrowing is fine too: your score here just stays where it started, and that is not a bad score.',
         visual: null,
       },
     ],
@@ -578,7 +578,7 @@ export const LESSONS_DATA: Lesson[] = [
       },
       {
         title: 'What it does to money',
-        body: 'If prices go up 3% a year, something that costs $1.00 today costs about $1.34 in 10 years. The same dollar buys a little less.',
+        body: 'If prices go up 3% a year, something that costs $1.00 today costs about $1.34 in 10 years. The same money buys a little less.',
         visual: 'inflation',
       },
       {
@@ -592,7 +592,7 @@ export const LESSONS_DATA: Lesson[] = [
         question: 'What is inflation?',
         choices: ['Prices going up over time', 'Blowing up balloons', 'Money growing in the bank', 'Prices always going down'],
         answerIndex: 0,
-        explanation: 'Inflation means prices rise over time, so each dollar buys a bit less.',
+        explanation: 'Inflation means prices rise over time, so your money buys a bit less.',
       },
       {
         question: 'Prices go up 3% this year. A $10 toy will cost about…',
@@ -659,6 +659,222 @@ export const LESSONS_DATA: Lesson[] = [
         choices: ['Check that it does good work', 'Give everything you have', 'Keep it a secret from everyone', 'Pick one at random'],
         answerIndex: 0,
         explanation: 'Checking a cause with a grown-up helps make sure your gift really helps.',
+      },
+    ],
+  },
+
+  // 13 ────────────────────────────────────────────────────────────
+  {
+    id: 'spotting-scams',
+    title: 'Spotting Tricks and Scams',
+    emoji: '🕵️',
+    topic: 'safety',
+    ageBands: ['6-9', '10-13', '14+'],
+    minutes: 3,
+    xp: 50,
+    relatedFeature: null,
+    cards: [
+      {
+        title: 'What is a scam?',
+        body: 'A scam is a trick to get your money or your secrets. Scammers pretend to be someone nice: a friend, a game company, even a bank.',
+        visual: null,
+      },
+      {
+        title: 'Warning signs',
+        body: 'Watch out for three things. It sounds too good to be true, like free game coins. It says hurry. It says keep it a secret.',
+        visual: null,
+      },
+      {
+        title: 'Secrets stay secret',
+        body: 'Never share a password, a PIN, a code sent to a phone, or the numbers on a card. A real company will not ask you for them in a message.',
+        visual: null,
+      },
+      {
+        title: 'Stop, then tell',
+        body: 'Feel rushed or unsure? Stop, do not tap anything, and show a grown-up. If you already clicked, tell them right away. You are not in trouble, and telling fast helps most.',
+        visual: null,
+      },
+    ],
+    quiz: [
+      {
+        question: 'A message says "You won 10,000 game coins! Type your password in the next 5 minutes." What do you do?',
+        choices: ['Type it fast', 'Stop and show a grown-up', 'Send it to a friend', 'Ask for 20,000 coins'],
+        answerIndex: 1,
+        explanation: 'A free prize, a countdown and a password question are three warning signs at once. Stop and tell.',
+      },
+      {
+        question: 'Who should you give your PIN to?',
+        choices: ['Your best friend', 'Someone from the bank who writes to you', 'A game that asks nicely', 'No one who asks in a message'],
+        answerIndex: 3,
+        explanation: 'A PIN is a secret. Nobody real will ask for it in a message, not even a bank.',
+      },
+      {
+        question: 'You clicked a strange link by mistake. What helps most?',
+        choices: ['Tell a grown-up right away', 'Hide it', 'Click it again', 'Wait a week'],
+        answerIndex: 0,
+        explanation: 'The faster someone knows, the easier it is to fix. Everybody gets tricked sometimes.',
+      },
+    ],
+  },
+
+  // 14 ────────────────────────────────────────────────────────────
+  {
+    id: 'ads-and-wants',
+    title: 'Ads Make Wants Feel Like Needs',
+    emoji: '📺',
+    topic: 'budgeting',
+    ageBands: ['6-9', '10-13', '14+'],
+    minutes: 3,
+    xp: 50,
+    relatedFeature: 'budget',
+    cards: [
+      {
+        title: 'What an ad is for',
+        body: 'An ad is made to get you to buy something. It can be on TV, in a game, or in a video where someone was paid to say they love a toy.',
+        visual: null,
+      },
+      {
+        title: 'Tricks ads use',
+        body: 'Only today! Everyone has one! Your favorite star uses it! Ads try to make a want feel like a need, and to make you hurry.',
+        visual: 'needs-vs-wants',
+      },
+      {
+        title: 'Coins hide real money',
+        body: 'Games sell gems and coins so it does not feel like spending. Ask what it costs in real money. A 500 gem hat might be $5.',
+        visual: null,
+      },
+      {
+        title: 'The waiting trick',
+        body: 'Write down what you want and wait a few days. Still want it? Put it in your budget. Many wants disappear on their own.',
+        visual: null,
+      },
+    ],
+    quiz: [
+      {
+        question: 'What is an ad trying to do?',
+        choices: ['Get you to buy something', 'Teach you math', 'Give you a present', 'Help you save'],
+        answerIndex: 0,
+        explanation: 'Ads can be fun to watch, but their job is to sell.',
+      },
+      {
+        question: '100 gems cost $1. How much is a hat for 500 gems?',
+        choices: ['It is free', '$1', '$5', '$500'],
+        answerIndex: 2,
+        explanation: '500 gems is 5 times 100 gems, so it costs 5 times $1. Gems are real money in disguise.',
+      },
+      {
+        question: 'An ad says "Only today!" What is the smartest move?',
+        choices: ['Buy it before it is gone', 'Wait a few days and see if you still want it', 'Buy two', 'Borrow money for it'],
+        answerIndex: 1,
+        explanation: 'Hurry is a trick. If you still want it later, you can plan for it.',
+      },
+    ],
+  },
+
+  // 15 ────────────────────────────────────────────────────────────
+  {
+    id: 'taxes-intro',
+    title: 'Where Taxes Go',
+    emoji: '🏛️',
+    topic: 'earning',
+    ageBands: ['10-13', '14+'],
+    minutes: 3,
+    xp: 50,
+    relatedFeature: null,
+    cards: [
+      {
+        title: 'Sharing the big costs',
+        body: 'Some things are too big for one family to buy: roads, schools, firefighters, parks. People pay for them together, and that money is called tax.',
+        visual: null,
+      },
+      {
+        title: 'Tax when you earn',
+        body: 'When grown-ups are paid, part of it usually goes to income tax first. Someone who earns $100 may take home around $80. The exact amount depends on where they live and how much they earn.',
+        visual: null,
+      },
+      {
+        title: 'Tax when you buy',
+        body: 'Many places add sales tax in the shop. A $10 toy with 8% tax costs $10.80, so check you have a bit extra.',
+        visual: null,
+      },
+      {
+        title: 'Plan with what you keep',
+        body: 'The money left after tax is called take-home pay. Grown-ups build their budget with that number, not the bigger one.',
+        visual: null,
+      },
+    ],
+    quiz: [
+      {
+        question: 'What do taxes help pay for?',
+        choices: ['Roads and schools', 'Only toys', 'Nothing', 'The shop owner’s holiday'],
+        answerIndex: 0,
+        explanation: 'Taxes pay for things people share, like roads, schools and firefighters.',
+      },
+      {
+        question: 'A game costs $20 and sales tax is 10%. What do you pay?',
+        choices: ['$18', '$20', '$22', '$30'],
+        answerIndex: 2,
+        explanation: '10% of $20 is $2, and $20 plus $2 is $22.',
+      },
+      {
+        question: 'Which number should a budget start from?',
+        choices: ['Pay before tax', 'Take-home pay', 'What a friend earns', 'A lucky guess'],
+        answerIndex: 1,
+        explanation: 'You can only spend what you really receive.',
+      },
+    ],
+  },
+
+  // 16 ────────────────────────────────────────────────────────────
+  {
+    id: 'how-cards-work',
+    title: 'What Happens When You Tap a Card',
+    emoji: '💳',
+    topic: 'credit',
+    ageBands: ['10-13', '14+'],
+    minutes: 4,
+    xp: 60,
+    relatedFeature: null,
+    cards: [
+      {
+        title: 'Tapping is still paying',
+        body: 'A card is not free money. Tapping feels easier than handing over cash, so people often spend more with a card without noticing.',
+        visual: null,
+      },
+      {
+        title: 'Debit: your money',
+        body: 'A debit card takes the money from your own bank account, usually right away. When the account is empty, it should stop, though some banks charge a fee instead.',
+        visual: null,
+      },
+      {
+        title: 'Credit: borrowed money',
+        body: 'A credit card is a small loan each time. Once a month you get a bill. Pay all of it by the due date and purchases usually cost nothing extra. Pay less and interest starts.',
+        visual: 'min-payment-trap',
+      },
+      {
+        title: 'Keep it safe',
+        body: 'Never post a photo of a card or share its numbers or PIN. If a card is lost, tell the bank at once so they can switch it off.',
+        visual: null,
+      },
+    ],
+    quiz: [
+      {
+        question: 'You pay with a debit card. Whose money is it?',
+        choices: ['The bank’s', 'The shop’s', 'Yours, from your account', 'Nobody’s'],
+        answerIndex: 2,
+        explanation: 'Debit takes money you already have. Credit is money you borrow.',
+      },
+      {
+        question: 'How do you use a credit card without paying interest?',
+        choices: ['Pay the whole bill by the due date', 'Pay the minimum', 'Pay only in summer', 'Throw the bill away'],
+        answerIndex: 0,
+        explanation: 'Paying the full bill on time means the loan ends before interest on purchases begins.',
+      },
+      {
+        question: 'A card is lost. What comes first?',
+        choices: ['Wait a month', 'Post about it online', 'Buy a new wallet', 'Tell the bank so they can switch it off'],
+        answerIndex: 3,
+        explanation: 'Once the bank switches it off, nobody else can use it.',
       },
     ],
   },

@@ -1,7 +1,10 @@
 import { conflict, forbidden, notFound } from '../lib/errors';
-import { balanceOf, loadMember, memberConfig, requireFeature } from '../game/core';
-import { goalsFor, MAX_ACTIVE_GOALS, toKidGoal } from '../game/goals';
+import { evaluateFor } from '../game/achievements';
+import { listCashOuts, markDelivered, requestCashOut } from '../game/cashout';
+import { loadMember, memberConfig, requireFeature } from '../game/core';
+import { allocateToGoal, goalsFor, MAX_ACTIVE_GOALS, toKidGoal } from '../game/goals';
 import { loanOffer } from '../game/loans';
+import { monthRecap } from '../game/recap';
 import type { HandlerGroup } from '../types';
 import { gameScope, inTx, resolveTargetUser } from './util';
 
@@ -29,15 +32,55 @@ export const gameExtraHandlers = {
       requireFeature(memberConfig(user), 'save');
       const active = await tx.kidGoal.count({ where: { userId: auth.id, achievedAt: null } });
       if (active >= MAX_ACTIVE_GOALS) throw conflict(`You can have up to ${MAX_ACTIVE_GOALS} goals at a time`, 'TOO_MANY_GOALS');
-      // already enough saved? it is reached straight away, quietly (nothing to celebrate that the kid didn't just see)
-      const save = await balanceOf(tx, auth.id, 'SAVE');
       const row = await tx.kidGoal.create({
-        data: { userId: auth.id, name: body.name, emoji: body.emoji, targetCents: body.targetCents, achievedAt: save >= body.targetCents ? now : null },
+        data: { userId: auth.id, name: body.name, emoji: body.emoji, targetCents: body.targetCents },
       });
       const goals = await goalsFor(tx, user, family.gameMonth);
       const created = goals.find((g) => g.id === row.id);
-      return created ?? toKidGoal(row, 0, null);
+      return created ?? toKidGoal(row, null);
     });
+  },
+
+  /** only the saver decides what their savings are for */
+  async allocateKidGoal({ db, auth, params, body, now }) {
+    return gameScope(db, auth, now, async (tx, family) => {
+      const user = await loadMember(tx, auth.id);
+      requireFeature(memberConfig(user), 'save');
+      const goal = await tx.kidGoal.findUnique({ where: { id: params.id ?? '' }, include: { user: { select: { familyId: true } } } });
+      if (!goal || goal.user.familyId !== auth.familyId) throw notFound('Goal not found');
+      if (goal.userId !== auth.id) throw forbidden('That goal belongs to someone else', 'NOT_YOUR_DATA');
+      await allocateToGoal(tx, goal, body.amountCents);
+      await evaluateFor(tx, auth.id, family.gameMonth, now);
+      return (await goalsFor(tx, user, family.gameMonth)).find((g) => g.id === goal.id)!;
+    });
+  },
+
+  async requestCashOut({ db, auth, body, now }) {
+    return gameScope(db, auth, now, async (tx, family) =>
+      requestCashOut(tx, memberConfig(await loadMember(tx, auth.id)), family.id, family.gameMonth, body),
+    );
+  },
+
+  async listCashOuts({ db, auth, query, now }) {
+    return gameScope(db, auth, now, async (tx, family) => {
+      if (auth.role === 'PARENT' && !query.userId) {
+        const kids = await tx.user.findMany({ where: { familyId: family.id, role: 'CHILD' }, select: { id: true } });
+        return listCashOuts(tx, kids.map((k) => k.id));
+      }
+      return listCashOuts(tx, [(await resolveTargetUser(tx, auth, query.userId)).id]);
+    });
+  },
+
+  async markCashDelivered({ db, auth, params, now }) {
+    return gameScope(db, auth, now, async (tx, family) => {
+      const c = await markDelivered(tx, family.id, params.id ?? '', family.currency, now);
+      await tx.auditLog.create({ data: { familyId: family.id, actorId: auth.id, action: 'cashout.delivered', payload: JSON.stringify({ id: c.id, amountCents: c.amountCents }) } });
+      return c;
+    });
+  },
+
+  async monthRecap({ db, auth, query, now }) {
+    return gameScope(db, auth, now, async (tx, family) => monthRecap(tx, (await resolveTargetUser(tx, auth, query.userId)).id, family.gameMonth, family.currency));
   },
 
   /** owners delete their own goals; parents may delete any goal in their family */
@@ -59,4 +102,7 @@ export const gameExtraHandlers = {
     });
     return { ok: true as const };
   },
-} satisfies HandlerGroup<'loanQuote' | 'listKidGoals' | 'createKidGoal' | 'deleteKidGoal' | 'markAchievementsSeen'>;
+} satisfies HandlerGroup<
+  | 'loanQuote' | 'listKidGoals' | 'createKidGoal' | 'allocateKidGoal' | 'deleteKidGoal' | 'markAchievementsSeen'
+  | 'requestCashOut' | 'listCashOuts' | 'markCashDelivered' | 'monthRecap'
+>;

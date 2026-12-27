@@ -1,4 +1,5 @@
 import type * as S from '@familydream/schemas';
+import { nextMonthAt } from '../game/calendar';
 import { ageBand } from '@familydream/game';
 import type * as P from '../generated/prisma/client';
 
@@ -38,6 +39,9 @@ export function toFamily(f: P.Family): S.Family {
     joinCode: f.joinCode,
     gameClockMode: f.gameClockMode as S.GameClockMode,
     gameMonth: f.gameMonth,
+    lastCheckInAt: f.lastCheckInAt?.toISOString() ?? null,
+    allowanceDay: f.allowanceDay,
+    nextMonthAt: nextMonthAt(f)?.toISOString() ?? null,
   };
 }
 
@@ -49,8 +53,13 @@ export function toSettings(s: P.ChildSettings): S.ChildSettings {
     allowanceCents: s.allowanceCents,
     allowanceSavePercent: s.allowanceSavePercent,
     savingsApr: s.savingsApr,
+    savingsCapCents: s.savingsCapCents,
     loanLimitCents: s.loanLimitCents,
     loanApr: s.loanApr,
+    autopay: s.autopay,
+    matchPercent: s.matchPercent,
+    matchCapCents: s.matchCapCents,
+    cashOut: s.cashOut,
   };
 }
 
@@ -73,7 +82,7 @@ export function toAccount(a: P.FinancialAccount): S.FinancialAccount {
   };
 }
 
-export function toTransaction(t: P.Transaction): S.Transaction {
+export function toTransaction(t: P.Transaction, transferAccountId: string | null = null): S.Transaction {
   return {
     id: t.id,
     accountId: t.accountId,
@@ -82,10 +91,12 @@ export function toTransaction(t: P.Transaction): S.Transaction {
     category: t.category as S.TxnCategory,
     description: t.description,
     source: t.source as 'MANUAL' | 'LINKED',
+    transferId: t.transferId,
+    transferAccountId,
   };
 }
 
-export function toGoal(g: P.SavingsGoal): S.SavingsGoal {
+export function toGoal(g: P.SavingsGoal, linked: { balanceCents: number; goalsCents: number } | null = null): S.SavingsGoal {
   return {
     id: g.id,
     name: g.name,
@@ -94,6 +105,8 @@ export function toGoal(g: P.SavingsGoal): S.SavingsGoal {
     savedCents: g.savedCents,
     targetDate: g.targetDate,
     linkedAccountId: g.linkedAccountId,
+    linkedBalanceCents: linked?.balanceCents ?? null,
+    linkedGoalsCents: linked?.goalsCents ?? null,
   };
 }
 
@@ -122,6 +135,7 @@ export function toChore(c: P.Chore): S.Chore {
     rewardCents: c.rewardCents,
     recurring: c.recurring,
     status: c.status as S.Chore['status'],
+    paused: c.paused,
   };
 }
 

@@ -8,8 +8,14 @@ import { FormError, Grid, Page, QueryView, SectionHeader, Split, TextLink } from
 import { KidLinks } from '@/components/real/KidLinks';
 import { ApprovalRow } from '@/components/real/ApprovalCard';
 import { useDecide } from '@/components/real/approvals';
+import { FamilyCodeCard } from '@/components/family/FamilyCode';
+import { AllowanceDay } from '@/components/family/AllowanceDay';
+import { CashOwedList, StoreOwedList } from '@/components/family/CashOwed';
+import { money } from '@/components/real/format';
+import { periodName } from '@/components/real/savings';
 
 const CLOCK_HELP: Record<GameClockMode, string> = {
+  WEEKLY: '1 real week = 1 game month. Allowance once a week, like most families do it.',
   DAILY: '1 real day = 1 game month. Interest and loan payments happen daily.',
   HOURLY: '1 real hour = 1 game month. Great for demos — things move fast!',
   MANUAL: 'Time only moves when you press "Advance one month".',
@@ -19,6 +25,9 @@ export default function FamilyScreen() {
   const { refreshMe } = useAuth();
   const fam = useApiQuery('family');
   const approvals = useApiQuery('approvals', {}, { refetchInterval: 30_000 });
+  const cash = useApiQuery('listCashOuts');
+  const orders = useApiQuery('listStoreOrders');
+  const checkIn = useApiQuery('checkIn');
   const decide = useDecide();
   const setClock = useApiMutation('setClock', { invalidate: ['family', 'me'] });
   const advance = useApiMutation('advanceMonth');
@@ -29,12 +38,13 @@ export default function FamilyScreen() {
       eyebrow="Family"
       title="Family & game controls"
       subtitle="Set up the money game for each kid and approve their requests."
-      onRefresh={() => { void fam.refetch(); void approvals.refetch(); }}
+      onRefresh={() => { void fam.refetch(); void approvals.refetch(); void cash.refetch(); void orders.refetch(); void checkIn.refetch(); }}
       refreshing={fam.isRefetching}
       actions={
         <>
           <Button title="Give reward" icon="🎁" kind="secondary" onPress={() => router.push('/family/reward')} />
-          <Button title="New chore" icon="🧹" kind="secondary" onPress={() => router.push('/family/chore')} />
+          <Button title="Chores" icon="🧹" kind="secondary" onPress={() => router.push('/family/chores' as Href)} />
+          <Button title="Store" icon="🏪" kind="secondary" onPress={() => router.push('/family/store' as Href)} />
         </>
       }
     >
@@ -43,10 +53,33 @@ export default function FamilyScreen() {
           const kids = members.filter((m) => m.role === 'CHILD');
           const parents = members.filter((m) => m.role === 'PARENT');
           const pending = approvals.data ?? [];
+          const owed = (cash.data ?? []).filter((c) => c.state === 'OWED');
+          const rewards = (orders.data ?? []).filter((r) => r.state === 'OWED');
           return (
             <Split
               left={
                 <>
+                  {checkIn.data && kids.length ? (
+                    <Card tint={checkIn.data.due ? colors.real.tint : undefined} style={{ gap: space.sm }}>
+                      <SectionHeader title={checkIn.data.due ? '🗓️ Time for your weekly check-in' : '🗓️ Weekly check-in'} />
+                      <T>{checkIn.data.due ? 'Ten minutes with the kids: approvals, cash to hand over, and how their month went.' : checkIn.data.lastCheckInAt ? 'All done for this week. You can look back at it any time.' : 'Once a week, ten minutes with the kids. We will remind you here, or start whenever you like.'}</T>
+                      <Row wrap><Button title={checkIn.data.due ? 'Start check-in' : 'Open check-in'} kind={checkIn.data.due ? 'primary' : 'secondary'} onPress={() => router.push('/family/checkin' as Href)} /></Row>
+                    </Card>
+                  ) : null}
+                  {owed.length ? (
+                    <Card>
+                      <SectionHeader title="💵 Cash to hand over" />
+                      <T variant="caption">You approved these. Give them the real money, then tick it off.</T>
+                      <CashOwedList items={owed} />
+                    </Card>
+                  ) : null}
+                  {rewards.length ? (
+                    <Card>
+                      <SectionHeader title="🎁 Rewards to hand over" />
+                      <T variant="caption">Bought in the family store and approved by you.</T>
+                      <StoreOwedList items={rewards} />
+                    </Card>
+                  ) : null}
                   <Card>
                     <SectionHeader
                       title="Approvals"
@@ -71,7 +104,7 @@ export default function FamilyScreen() {
                     {kids.length === 0 ? <T>No kids yet. Add one so they can start playing.</T> : kids.map((m, i) => (
                       <View key={m.id}>
                         {i ? <Divider inset={56} /> : null}
-                        <MemberRow member={m} onPress={() => router.push({ pathname: '/family/child/[id]', params: { id: m.id } })} />
+                        <MemberRow member={m} period={periodName(family.gameClockMode)} onPress={() => router.push({ pathname: '/family/child/[id]', params: { id: m.id } })} />
                         <KidLinks id={m.id} name={m.displayName} />
                       </View>
                     ))}
@@ -95,9 +128,10 @@ export default function FamilyScreen() {
                       mood="play"
                       value={family.gameClockMode}
                       onChange={(mode) => setClock.mutate({ body: { mode } }, { onSuccess: () => { void refreshMe(); } })}
-                      options={[{ value: 'MANUAL', label: 'Manual' }, { value: 'DAILY', label: 'Daily' }, { value: 'HOURLY', label: 'Hourly' }]}
+                      options={[{ value: 'MANUAL', label: 'Manual' }, { value: 'WEEKLY', label: 'Weekly' }, { value: 'DAILY', label: 'Daily' }, { value: 'HOURLY', label: 'Hourly' }]}
                     />
                     <T variant="caption" color={colors.inkSoft}>{CLOCK_HELP[family.gameClockMode]}</T>
+                    <AllowanceDay family={family} />
                     <FormError error={setClock.error ?? advance.error} />
                     <Button
                       title="Advance one month ⏩"
@@ -107,19 +141,12 @@ export default function FamilyScreen() {
                     />
                     <T variant="caption">Posts allowance and savings interest, and makes loan payments due.</T>
                   </Card>
+                  <FamilyCodeCard code={family.joinCode} />
                   <Card style={{ gap: space.sm }}>
-                    <SectionHeader title="Kid sign-in" />
-                    <T>Kids sign in with this family code and their own PIN:</T>
-                    <View style={{ alignSelf: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: 12, backgroundColor: colors.real.tint }}>
-                      <T variant="title" color={colors.real.primary} style={{ letterSpacing: 4 }}>{family.joinCode}</T>
-                    </View>
-                  </Card>
-                  <Card style={{ gap: space.sm }}>
-                    <SectionHeader title="🔒 Family data" />
-                    <T>Download everything as a file, or delete the family and all its data.</T>
+                    <SectionHeader title="🔒 Devices & data" />
+                    <T>See the kids' devices, download everything as a file, or delete the family and all its data.</T>
                     <Row wrap gap={space.sm}>
-                      <Button title="Export data" icon="📦" kind="secondary" onPress={() => router.push('/family/settings' as Href)} />
-                      <Button title="Danger zone" icon="⚠️" kind="ghost" onPress={() => router.push('/family/settings' as Href)} />
+                      <Button title="Open settings" icon="⚙️" kind="secondary" onPress={() => router.push('/family/settings' as Href)} />
                     </Row>
                   </Card>
                 </>
@@ -132,7 +159,7 @@ export default function FamilyScreen() {
   );
 }
 
-function MemberRow({ member, onPress }: { member: Member; onPress?: () => void }) {
+function MemberRow({ member, period, onPress }: { member: Member; period?: string; onPress?: () => void }) {
   const ov = useApiQuery('gameOverview', { query: { userId: member.id } }, { retry: false });
   const age = member.birthYear ? new Date().getFullYear() - member.birthYear : null;
   return (
@@ -143,7 +170,7 @@ function MemberRow({ member, onPress }: { member: Member; onPress?: () => void }
       trailing={
         <View style={{ alignItems: 'flex-end', gap: 2 }}>
           {ov.data ? <Money cents={ov.data.totalCents} variant="label" style={{ color: colors.ink }} /> : ov.isPending ? <Skeleton width={70} height={14} /> : <T variant="caption">—</T>}
-          <T variant="caption">{ov.data ? `Lvl ${ov.data.xp.level} · game $` : 'game balance'}</T>
+          <T variant="caption">{ov.data ? `Lvl ${ov.data.xp.level} · play money` : 'game balance'}</T>
         </View>
       }
     >
@@ -152,7 +179,7 @@ function MemberRow({ member, onPress }: { member: Member; onPress?: () => void }
         <Pill text={member.role === 'CHILD' ? 'Kid' : 'Parent'} color={member.role === 'CHILD' ? colors.play.primary : colors.real.primary} />
       </Row>
       <T variant="caption">
-        {[age != null ? `Age ${age}` : null, member.settings ? `Allowance $${(member.settings.allowanceCents / 100).toFixed(2)}/mo` : null, ov.data?.pendingCount ? `${ov.data.pendingCount} pending` : null].filter(Boolean).join(' · ') || ' '}
+        {[age != null ? `Age ${age}` : null, member.settings ? `Allowance ${money(member.settings.allowanceCents)} a ${period ?? 'month'}` : null, ov.data?.pendingCount ? `${ov.data.pendingCount} pending` : null].filter(Boolean).join(' · ') || ' '}
       </T>
     </ListRow>
   );

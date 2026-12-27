@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AccountType, type AccountInput, type FinancialAccount } from '@familydream/schemas';
-import { Button, Card, ChipGroup, Field, Row, T, space } from '@familydream/ui';
+import { Button, Card, ChipGroup, Field, Row, T, space, inUnit, withSymbol, example } from '@familydream/ui';
 import { FormError } from '@/components/shell/Page';
 import { ACCOUNT_META, centsToInput, isLiability, parseDollarsToCents, parsePercent, rateToInput } from './format';
 
-/** Create / edit form for a manual financial account. Money typed in dollars, stored as cents. */
+/** Create / edit form for a manual financial account. Money typed as "12.50", stored as cents. */
 export function AccountForm({ initial, onSubmit, submitting, error, submitLabel, onDelete, deleting }: {
   initial?: FinancialAccount;
   onSubmit: (input: AccountInput) => void;
@@ -29,10 +29,10 @@ export function AccountForm({ initial, onSubmit, submitting, error, submitLabel,
 
   const errs = {
     name: !name.trim() ? 'Give the account a name' : null,
-    balance: balanceCents == null ? 'Enter an amount like 1250.00' : null,
+    balance: balanceCents == null ? `Enter an amount like ${example(1250_00)}` : null,
     apr: apr.trim() && aprVal == null ? 'Enter a rate between 0 and 100' : null,
-    minPay: minPay.trim() && minPayCents == null ? 'Enter an amount like 35.00' : null,
-    limit: limit.trim() && limitCents == null ? 'Enter an amount like 5000' : null,
+    minPay: minPay.trim() && minPayCents == null ? `Enter an amount like ${example(35_00)}` : null,
+    limit: limit.trim() && limitCents == null ? `Enter an amount like ${example(500000)}` : null,
   };
   const valid = !Object.values(errs).some(Boolean);
   const show = (e: string | null) => (touched ? e : null);
@@ -62,21 +62,21 @@ export function AccountForm({ initial, onSubmit, submitting, error, submitLabel,
       <Field label="Name" value={name} onChangeText={setName} placeholder={liab ? 'e.g. Visa Rewards' : 'e.g. Joint checking'} error={show(errs.name)} accessibilityLabel="Account name" />
       <Field label="Institution (optional)" value={institution} onChangeText={setInstitution} placeholder="e.g. First Community Bank" accessibilityLabel="Institution" />
       <Field
-        label={liab ? 'Amount owed ($)' : 'Current balance ($)'}
+        label={withSymbol(liab ? 'Amount owed' : 'Current balance')}
         value={balance}
         onChangeText={setBalance}
         keyboardType="decimal-pad"
-        placeholder="0.00"
+        placeholder={example(0)}
         error={show(errs.balance)}
-        accessibilityLabel={liab ? 'Amount owed in dollars' : 'Balance in dollars'}
+        accessibilityLabel={inUnit(liab ? 'Amount owed' : 'Balance')}
       />
       {liab ? <T variant="caption">For cards and loans, enter what you owe as a positive number.</T> : null}
       <Field label={`Interest rate (APR %)${liab ? '' : ' — optional'}`} value={apr} onChangeText={setApr} keyboardType="decimal-pad" placeholder={liab ? 'e.g. 22.9' : 'e.g. 4.5'} error={show(errs.apr)} accessibilityLabel="Annual interest rate percent" />
       {liab ? (
-        <Field label="Minimum monthly payment ($)" value={minPay} onChangeText={setMinPay} keyboardType="decimal-pad" placeholder="e.g. 35.00" error={show(errs.minPay)} accessibilityLabel="Minimum monthly payment in dollars" />
+        <Field label={withSymbol('Minimum monthly payment')} value={minPay} onChangeText={setMinPay} keyboardType="decimal-pad" placeholder={`e.g. ${example(35_00)}`} error={show(errs.minPay)} accessibilityLabel={inUnit('Minimum monthly payment')} />
       ) : null}
       {type === 'CREDIT_CARD' ? (
-        <Field label="Credit limit ($)" value={limit} onChangeText={setLimit} keyboardType="decimal-pad" placeholder="e.g. 5000" error={show(errs.limit)} accessibilityLabel="Credit limit in dollars" />
+        <Field label={withSymbol('Credit limit')} value={limit} onChangeText={setLimit} keyboardType="decimal-pad" placeholder={`e.g. ${example(5000_00)}`} error={show(errs.limit)} accessibilityLabel={inUnit('Credit limit')} />
       ) : null}
       <FormError error={error} />
       <Row wrap>

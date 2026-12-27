@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { formatAmount } from './money';
 import { colors, font, radius, shadow, space } from './tokens';
 
 export type Mood = 'real' | 'play';
@@ -30,17 +31,17 @@ export function T({ variant = 'body', children, style, color, numberOfLines, acc
 }
 
 /** Formats integer cents. Pass `signed` to colour +/-. */
-export function Money({ cents, variant = 'heading', signed = false, currency = 'USD', style }: { cents: number; variant?: TextVariant; signed?: boolean; currency?: string; style?: StyleProp<TextStyle> }) {
-  const abs = Math.abs(cents) / 100;
-  const txt = abs.toLocaleString('en-US', { style: 'currency', currency, minimumFractionDigits: 2 });
+export function Money({ cents, variant = 'heading', signed = false, style }: { cents: number; variant?: TextVariant; signed?: boolean; style?: StyleProp<TextStyle> }) {
   const sign = cents < 0 ? '−' : signed && cents > 0 ? '+' : '';
   const color = signed ? (cents < 0 ? colors.negative : cents > 0 ? colors.positive : undefined) : undefined;
-  return <T variant={variant} color={color} style={[{ fontVariant: ['tabular-nums'] }, style]}>{sign}{txt}</T>;
+  return <T variant={variant} color={color} style={[{ fontVariant: ['tabular-nums'] }, style]}>{sign}{formatAmount(cents)}</T>;
 }
 
-export function Button({ title, onPress, kind = 'primary', mood = 'real', disabled, loading, icon, style }: {
+export function Button({ title, onPress, kind = 'primary', mood = 'real', disabled, loading, icon, style, accessibilityLabel = title }: {
   title: string; onPress?: () => void; kind?: 'primary' | 'secondary' | 'ghost' | 'danger'; mood?: Mood;
   disabled?: boolean; loading?: boolean; icon?: string; style?: StyleProp<ViewStyle>;
+  /** when the title alone is unclear out of context ("Remove" in a list) */
+  accessibilityLabel?: string;
 }) {
   const main = kind === 'danger' ? colors.negative : colors[mood].primary;
   const bg = kind === 'primary' || kind === 'danger' ? main : kind === 'secondary' ? colors[mood].tint : 'transparent';
@@ -48,7 +49,7 @@ export function Button({ title, onPress, kind = 'primary', mood = 'real', disabl
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 }, style]}

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Button, Card, Field, T, colors, space } from '@familydream/ui';
-import { useApiMutation } from '@/lib/api';
+import { useApiMutation, useApiQuery } from '@/lib/api';
 import { AuthFrame } from '@/components/shell/AuthFrame';
 import { BackLink, FormError, TextLink } from '@/components/shell/Page';
 
 export default function ForgotPassword() {
   const request = useApiMutation('requestPasswordReset', { invalidate: [] });
+  const config = useApiQuery('config');
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
 
@@ -25,7 +26,13 @@ export default function ForgotPassword() {
         <T>For parent accounts. Kids: ask a parent to set a new PIN for you.</T>
       </View>
 
-      {sent ? (
+      {config.data?.emailReset === false && !config.data.demo ? (
+        <Card style={{ gap: space.sm }}>
+          <T variant="heading">Email isn't set up on this server</T>
+          <T>Ask whoever runs FamilyDream at home to make a reset link for you. On the computer it runs on:</T>
+          <T variant="label" color={colors.ink}>pnpm home:reset-link your@email</T>
+        </Card>
+      ) : sent ? (
         <Card style={{ gap: space.sm }}>
           <T variant="heading">Check your email</T>
           <T>If that email belongs to a parent account, we've sent a link. It expires in 30 minutes.</T>

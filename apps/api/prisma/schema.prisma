@@ -15,10 +15,23 @@ model Family {
   name          String
   currency      String   @default("USD")
   joinCode      String   @unique
-  /// DAILY | HOURLY | MANUAL
+  /// WEEKLY | DAILY | HOURLY | MANUAL (new families are created on WEEKLY)
   gameClockMode String   @default("DAILY")
   gameMonth     Int      @default(0)
+  /// where the running game month starts on the clock; lining up an allowance day can put it in the future
   lastTickAt    DateTime @default(now())
+  /// when the clock last really paid allowance; null = not yet
+  lastPaidAt    DateTime?
+  /// newest game month anyone in the family opened the app in; loans pause for months nobody saw
+  lastSeenMonth Int      @default(0)
+  lastCheckInAt DateTime?
+  /// WEEKLY clock only: weekday (0 = Sunday) on which the game month ends and allowance is paid; null = 7 days after the last time
+  allowanceDay  Int?
+  /// IANA name, e.g. "Europe/Paris": where allowanceDay is
+  timeZone      String?
+  /// last time wallets were compared with the transaction history, and what didn't match (JSON, null = all fine)
+  balanceCheckAt DateTime?
+  balanceIssues  String?
   createdAt     DateTime @default(now())
 
   users          User[]
@@ -28,6 +41,8 @@ model Family {
   chores         Chore[]
   connections    BankConnection[]
   auditLogs      AuditLog[]
+  devices        TrustedDevice[]
+  storeItems     StoreItem[]
 }
 
 model User {
@@ -62,6 +77,7 @@ model User {
   resetTokens   PasswordResetToken[]
   notifications Notification[]
   kidGoals      KidGoal[]
+  pushSubs      PushSubscription[]
 
   @@index([familyId])
 }
@@ -76,8 +92,17 @@ model ChildSettings {
   allowanceCents       Int    @default(0)
   allowanceSavePercent Float  @default(0)
   savingsApr           Float  @default(0.05)
+  /// savingsApr applies to the first savingsCapCents of SAVE, the rest earns the normal rate; null = no cap
+  savingsCapCents      Int?
   loanLimitCents       Int    @default(0)
   loanApr              Float  @default(0.1)
+  /// pay the monthly loan payment from SPEND automatically when there is enough
+  autopay              Boolean @default(true)
+  /// family match on money the kid moves into SAVE: 0.5 = 50¢ per dollar, up to matchCapCents a month
+  matchPercent         Float  @default(0)
+  matchCapCents        Int    @default(0)
+  /// may the kid ask to swap play money for real cash
+  cashOut              Boolean @default(true)
 }
 
 model RefreshToken {
@@ -85,11 +110,15 @@ model RefreshToken {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String    @unique
+  /// the kid's device this session belongs to; removing the device ends it
+  deviceId  String?
+  device    TrustedDevice? @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId])
+  @@index([deviceId])
 }
 
 // ---------------- real money ----------------
@@ -149,10 +178,15 @@ model Transaction {
   description String
   source      String           @default("MANUAL")
   externalId  String?
+  /// shared by the two sides of a move between the family's own accounts
+  transferId  String?
+  /// category before it was linked as a transfer, restored on unlink
+  prevCategory String?
   createdAt   DateTime         @default(now())
 
   @@index([familyId, date])
   @@index([accountId])
+  @@index([transferId])
 }
 
 model SavingsGoal {
@@ -200,6 +234,8 @@ model VirtualTxn {
   decidedById   String?
   /// JSON extra data, e.g. a pending trade {fundId, side}
   payload       String?
+  /// CASH_OUT and STORE: when a parent handed over the money or the reward
+  deliveredAt   DateTime?
   createdAt     DateTime @default(now())
 
   @@index([userId, createdAt])
@@ -218,6 +254,7 @@ model Chore {
   recurring   Boolean  @default(false)
   /// OPEN | DONE | PAID
   status      String   @default("OPEN")
+  paused      Boolean  @default(false)
   doneAt      DateTime?
   createdAt   DateTime @default(now())
 
@@ -368,6 +405,8 @@ model Notification {
   body      String
   link      String?
   readAt    DateTime?
+  /// when the push sender handled it (sent, or nothing to send to)
+  pushedAt  DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
@@ -380,8 +419,61 @@ model KidGoal {
   name        String
   emoji       String
   targetCents Int
+  /// part of the SAVE balance set aside for this goal; goals never add up to more than SAVE
+  savedCents  Int       @default(0)
   achievedAt  DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([userId])
+}
+
+// ---------------- v2 ----------------
+
+/// a phone or computer a family member has signed in on; kids can pick their profile there without the family code
+model TrustedDevice {
+  id         String   @id @default(cuid())
+  familyId   String
+  family     Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  /// sha-256 of the secret the device keeps
+  tokenHash  String   @unique
+  label      String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  sessions   RefreshToken[]
+
+  @@index([familyId])
+}
+
+/// a browser that agreed to push notifications
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// values the server generates once and keeps (e.g. the web push key pair)
+model ServerSetting {
+  key   String @id
+  value String
+}
+
+/// a reward kids can buy with SPEND money; purchases are VirtualTxn rows of type STORE
+model StoreItem {
+  id         String   @id @default(cuid())
+  familyId   String
+  family     Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  title      String
+  emoji      String
+  priceCents Int
+  /// hidden items stay in the parents' list only
+  hidden     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([familyId])
 }

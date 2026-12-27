@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import { ACHIEVEMENTS, LEVELS, type AchievementDef, type LevelDef } from '@familydream/content';
-import { Card, EmptyState, Pill, Row, T, colors, radius, space } from '@familydream/ui';
+import { Card, EmptyState, Pill, Row, T, colors, inCurrency, radius, space } from '@familydream/ui';
 import { useApiQuery } from '@/lib/api';
 import { LevelBadge } from '@/features/game/components';
 import { useViewing } from '@/features/game/hooks';
@@ -69,12 +69,12 @@ function TrophyTile({ def, unlockedAt }: { def: AchievementDef; unlockedAt: stri
     <Card
       style={{ alignItems: 'center', gap: space.xs, minHeight: 170, backgroundColor: on ? colors.surface : colors.surfaceAlt, borderWidth: on ? 2 : 0, borderColor: `${colors.orange}66` }}
     >
-      <View accessible accessibilityLabel={`${def.title}, ${on ? `unlocked ${date}` : 'locked'}. ${def.description}`} style={{ alignItems: 'center', gap: space.xs }}>
+      <View accessible accessibilityLabel={`${def.title}, ${on ? `unlocked ${date}` : 'locked'}. ${inCurrency(def.description)}`} style={{ alignItems: 'center', gap: space.xs }}>
         <View style={{ width: 60, height: 60, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${colors.orange}22` : colors.line }}>
           <Text style={{ fontSize: 32, opacity: on ? 1 : 0.35 }}>{on ? def.emoji : '🔒'}</Text>
         </View>
         <T variant="label" color={on ? colors.ink : colors.muted} style={{ textAlign: 'center', textTransform: 'capitalize' }}>{def.title}</T>
-        {def.description ? <T variant="caption" style={{ textAlign: 'center' }}>{def.description}</T> : null}
+        {def.description ? <T variant="caption" style={{ textAlign: 'center' }}>{inCurrency(def.description)}</T> : null}
         {on ? <Pill text={`✓ ${date}`} color={colors.green} /> : def.xp ? <Pill text={`+${def.xp} XP`} color={colors.muted} /> : null}
       </View>
     </Card>

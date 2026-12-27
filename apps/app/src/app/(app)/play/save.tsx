@@ -1,18 +1,21 @@
 import { View } from 'react-native';
-import { compoundBalance } from '@familydream/finance';
-import { Button, Card, LineChart, Row, Stat, T, colors, space } from '@familydream/ui';
+import { overCapApr } from '@familydream/schemas';
+import { Button, Card, LineChart, Row, Stat, T, colors, space, scaled, toUnits } from '@familydream/ui';
 import { CompoundVsSimple, ExplainerBoundary } from '@/features/explainers';
 import { FeatureLocked } from '@/features/game/components';
 import { KidGoals } from '@/features/game/Goals';
 import { featureOn, useBand, useGame, useGo, useViewing, walletOf } from '@/features/game/hooks';
 import { ChartFallback, Columns, Grid, Page, QueryGate, SectionTitle, Takeaway } from '@/features/shared/layout';
-import { fmt, pct, safe, say } from '@/features/shared/util';
+import { nextInterest, periodName, savingsAfter } from '@/components/real/savings';
+import { useAuth } from '@/lib/auth';
+import { fmt, pct, say } from '@/features/shared/util';
 
 export default function SaveScreen() {
   const { userId, readOnly } = useViewing();
   const q = useGame(userId);
   const go = useGo(userId);
   const band = useBand(q.data?.member);
+  const period = periodName(useAuth().family?.gameClockMode);
 
   return (
     <QueryGate loading={q.isLoading} error={q.error} onRetry={() => q.refetch()}>
@@ -21,11 +24,13 @@ export default function SaveScreen() {
         if (!featureOn(o.member, 'save')) return <FeatureLocked feature="Saving" />;
         const save = walletOf(o, 'SAVE');
         const apr = o.savingsApr;
+        const cap = o.savingsCapCents;
+        const growth = nextInterest(save, apr, cap);
         const hist = o.saveHistory;
         const first = hist[0]?.balance ?? 0;
         const ff = [1, 5, 10].map((years) => ({
           years,
-          value: safe(() => compoundBalance({ principal: save, annualRate: apr, years, periodsPerYear: 12 }), Math.round(save * (1 + apr / 12) ** (12 * years))),
+          value: savingsAfter(save, apr, cap, years),
         }));
 
         return (
@@ -35,20 +40,28 @@ export default function SaveScreen() {
                 <Stat label="In Save" cents={save} />
                 <View style={{ gap: 2 }}>
                   <T variant="caption">INTEREST RATE</T>
-                  <T variant="title" color={colors.green}>{pct(apr)} / year</T>
+                  <T variant="title" color={colors.green}>{pct(apr / 12)} every {period}</T>
+                  <T variant="caption">{pct(apr)} a year in game time</T>
                 </View>
                 <Stat label="Interest earned" cents={o.interestEarnedCents} sub="money you didn't have to work for ✨" />
               </Row>
+              {growth ? <T variant="label" color={colors.green}>✨ Next interest: about +{fmt(growth)}</T> : null}
+              {cap ? <T variant="caption">That rate is for your first {fmt(cap, { noCents: Number.isInteger(toUnits(cap)) })} in Save. Money above that earns {pct(overCapApr(apr))} a year.</T> : null}
               {!readOnly ? (
                 <Row wrap gap={space.sm}>
                   <Button mood="play" icon="⬇️" title="Move money in" onPress={() => go('/play/move', { from: 'SPEND', to: 'SAVE' })} style={{ flexGrow: 1 }} />
                   <Button mood="play" kind="secondary" icon="⬆️" title="Take money out" onPress={() => go('/play/move', { from: 'SAVE', to: 'SPEND' })} style={{ flexGrow: 1 }} />
                 </Row>
               ) : null}
+              {o.member.settings?.matchPercent ? (
+                <T variant="caption" color={colors.green}>
+                  🤝 Family match: for every {fmt(scaled(100))} you move into Save, your family adds {fmt(Math.round(o.member.settings.matchPercent * scaled(100)))} at the end of the month (up to {fmt(o.member.settings.matchCapCents)}).
+                </T>
+              ) : null}
             </Card>
 
             <Card style={{ gap: space.md }}>
-              <KidGoals userId={userId} readOnly={readOnly} />
+              <KidGoals userId={userId} readOnly={readOnly} saveCents={save} />
             </Card>
 
             <Columns>
@@ -101,7 +114,7 @@ export default function SaveScreen() {
                 })}
               </T>
               <ExplainerBoundary>
-                <CompoundVsSimple band={band} deposit={save > 0 ? save : 10000} rate={apr || 0.05} years={10} />
+                <CompoundVsSimple band={band} deposit={save > 0 ? save : scaled(10000)} rate={cap ? overCapApr(apr) : Math.min(apr || 0.05, 0.15)} years={10} />
               </ExplainerBoundary>
             </Card>
           </Page>

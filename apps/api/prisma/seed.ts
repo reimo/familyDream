@@ -3,6 +3,7 @@
  * The virtual-money history is produced by running the real game engine month by month
  * with scripted actions, so balances, interest, loan payments and credit history agree.
  */
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { getLesson } from '@familydream/content';
 import { seededRandom } from '@familydream/finance';
@@ -55,6 +56,10 @@ export async function seed(db: Db, opts: { quiet?: boolean } = {}): Promise<Seed
       savingsApr: 0.05,
       loanLimitCents: 10000,
       loanApr: 0.1,
+      // Mia pays by hand, so the demo can show what a forgotten payment does
+      autopay: false,
+      matchPercent: 0.5,
+      matchCapCents: 500,
     },
   });
   await db.childSettings.create({
@@ -80,6 +85,14 @@ export async function seed(db: Db, opts: { quiet?: boolean } = {}): Promise<Seed
   const leoBed = await chore(leo.id, 'Make my bed', '🛏️', 100);
   const leoPlants = await chore(leo.id, 'Water the plants', '🪴', 150);
   await chore(leo.id, 'Tidy the toy room', '🧸', 300, false);
+
+  await db.storeItem.createMany({
+    data: [
+      { familyId, title: 'Stay up 30 minutes late', emoji: '🌙', priceCents: 300 },
+      { familyId, title: 'Pick the family movie', emoji: '🎬', priceCents: 500 },
+      { familyId, title: 'Ice cream trip', emoji: '🍦', priceCents: 800 },
+    ],
+  });
 
   // ---------------- helpers that drive the engine ----------------
   const month = async () => (await db.family.findUniqueOrThrow({ where: { id: familyId } })).gameMonth;
@@ -264,8 +277,8 @@ export async function seed(db: Db, opts: { quiet?: boolean } = {}): Promise<Seed
   const latest = await db.achievementUnlock.findFirst({ where: { userId: mia.id }, orderBy: { unlockedAt: 'desc' } });
   if (latest) await db.achievementUnlock.update({ where: { id: latest.id }, data: { seen: false } });
 
-  // Mia is saving up for headphones (progress comes from her SAVE bucket)
-  await db.kidGoal.create({ data: { userId: mia.id, name: 'Headphones', emoji: '🎧', targetCents: 12000 } });
+  // Mia is saving up for headphones (she has set aside part of her SAVE bucket)
+  await db.kidGoal.create({ data: { userId: mia.id, name: 'Headphones', emoji: '🎧', targetCents: 12000, savedCents: 6000 } });
 
   // the scripted months wrote a long notification history; treat all but each member's newest few as read
   const KEEP_UNREAD = 4;
@@ -273,6 +286,8 @@ export async function seed(db: Db, opts: { quiet?: boolean } = {}): Promise<Seed
     const keep = await db.notification.findMany({ where: { userId: id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: KEEP_UNREAD, select: { id: true } });
     await db.notification.updateMany({ where: { userId: id, id: { notIn: keep.map((n) => n.id) } }, data: { readAt: new Date() } });
   }
+
+  await db.family.update({ where: { id: familyId }, data: { lastSeenMonth: await month() } });
 
   await seedRealMoney(db, familyId);
   log(`Seeded "${family.name}" at game month ${await month()} (join code ${JOIN_CODE}).`);
@@ -288,7 +303,7 @@ async function seedRealMoney(db: Db, familyId: string): Promise<void> {
     db.financialAccount.create({ data: { familyId, source: 'MANUAL', ...data } });
   const checking = await acct({ type: 'CHECKING', name: 'Everyday Checking', institution: 'First Community Bank', balanceCents: 421_537 });
   const hys = await acct({ type: 'SAVINGS', name: 'High-Yield Savings', institution: 'Northstar Online Bank', balanceCents: 1_250_412, apr: 0.042 });
-  await acct({ type: 'CREDIT_CARD', name: 'Rewards Visa', institution: 'First Community Bank', balanceCents: 184_966, apr: 0.229, minPaymentCents: 5_500, creditLimitCents: 800_000 });
+  const visa = await acct({ type: 'CREDIT_CARD', name: 'Rewards Visa', institution: 'First Community Bank', balanceCents: 184_966, apr: 0.229, minPaymentCents: 5_500, creditLimitCents: 800_000 });
   await acct({ type: 'LOAN', name: 'Car Loan', institution: 'Valley Credit Union', balanceCents: 1_430_218, apr: 0.064, minPaymentCents: 38_900 });
   await acct({ type: 'MORTGAGE', name: 'Home Mortgage', institution: 'Hometown Mortgage Co.', balanceCents: 26_804_550, apr: 0.061, minPaymentCents: 172_000 });
   await acct({ type: 'PROPERTY', name: 'Family home (est. value)', institution: null, balanceCents: 41_500_000 });
@@ -299,10 +314,17 @@ async function seedRealMoney(db: Db, familyId: string): Promise<void> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const start = new Date(today.getFullYear(), today.getMonth() - 3, today.getDate());
-  type Row = { accountId: string; date: string; amountCents: number; category: string; description: string };
+  type Row = { accountId: string; date: string; amountCents: number; category: string; description: string; transferId?: string };
   const rows: Row[] = [];
   const add = (d: Date, amountCents: number, category: string, description: string, accountId = checking.id) => {
     if (d >= start && d <= today) rows.push({ accountId, date: iso(d), amountCents, category, description });
+  };
+
+  /** a move between own accounts: both sides, linked, so it is neither income nor spending */
+  const move = (d: Date, amountCents: number, toId: string, out: string, into: string) => {
+    if (d < start || d > today) return;
+    const side = { date: iso(d), category: 'Transfer', transferId: randomUUID() };
+    rows.push({ ...side, accountId: checking.id, amountCents: -amountCents, description: out }, { ...side, accountId: toId, amountCents, description: into });
   };
 
   for (let mo = -3; mo <= 0; mo++) {
@@ -316,8 +338,8 @@ async function seedRealMoney(db: Db, familyId: string): Promise<void> {
     add(day(20), 210_000, 'Income', 'Payroll — Riverside Clinic (Sam)');
     add(day(1), -172_000, 'Housing', 'Hometown Mortgage payment');
     add(day(10), -38_900, 'Debt Payment', 'Valley Credit Union auto loan');
-    add(day(25), -40_000, 'Debt Payment', 'Rewards Visa payment');
-    add(day(16), -50_000, 'Savings', 'Transfer to High-Yield Savings');
+    move(day(25), 40_000, visa.id, 'Rewards Visa payment', 'Payment — thank you');
+    move(day(16), 50_000, hys.id, 'Transfer to High-Yield Savings', 'Transfer from Everyday Checking');
     add(day(lastDay), between(4_100, 4_500), 'Income', 'Interest paid', hys.id);
     add(day(12), -between(11_000, 16_500), 'Utilities', 'City Power & Light');
     add(day(18), -between(5_500, 7_200), 'Utilities', 'Water & sewer');

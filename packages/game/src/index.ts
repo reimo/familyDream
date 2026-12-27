@@ -2,6 +2,7 @@
  * @familydream/game — pure game rules shared by API and app.
  * CONTRACT (W0): names/signatures fixed; W3 implements. No I/O.
  */
+import { USD, formatMoney, type MoneyFormat } from '@familydream/finance';
 import { ACHIEVEMENTS, LEVELS } from '@familydream/content';
 import type { AgeBand } from '@familydream/content';
 
@@ -60,8 +61,16 @@ export const ACHIEVEMENT_RULES: Record<string, (s: MemberStats) => boolean> = {
   'level-10': (s) => s.level >= 10,
 };
 
-/** ids of achievements newly unlocked (not in alreadyUnlocked), in ACHIEVEMENTS order */
-export function evaluateAchievements(stats: MemberStats, alreadyUnlocked: string[]): string[] {
+/** ids of achievements newly unlocked (not in alreadyUnlocked), in ACHIEVEMENTS order; `scale` is MoneyFormat.scale */
+export function evaluateAchievements(member: MemberStats, alreadyUnlocked: string[], scale = 1): string[] {
+  // the rules are written in US cents
+  const stats = {
+    ...member,
+    saveBalanceCents: member.saveBalanceCents / scale,
+    interestEarnedCents: member.interestEarnedCents / scale,
+    totalEarnedCents: member.totalEarnedCents / scale,
+    givenCents: member.givenCents / scale,
+  };
   const have = new Set(alreadyUnlocked);
   const out: string[] = [];
   for (const a of ACHIEVEMENTS) {
@@ -116,25 +125,20 @@ export function lessonXp(lessonXpValue: number, quizScore: number): number {
   return lessonXpValue + (quizScore === 1 ? XP_REWARDS.PERFECT_QUIZ : 0);
 }
 
-/** "$0.42", "$1,234.56", "-$3.00" */
-export function formatCents(cents: number): string {
-  const c = Math.round(cents);
-  const sign = c < 0 ? '-' : '';
-  const abs = Math.abs(c);
-  const dollars = Math.floor(abs / 100)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const rest = (abs % 100).toString().padStart(2, '0');
-  return `${sign}$${dollars}.${rest}`;
-}
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** kid-friendly text for a monthly summary, e.g. "Your savings earned $0.42 interest!" */
-export function monthSummaryMessages(input: { interestCents: number; allowanceCents: number; loanPaymentsDue: number; missedPayments: number }): string[] {
+export function monthSummaryMessages(input: {
+  interestCents: number; allowanceCents: number; loanPaymentsDue: number; missedPayments: number;
+  earnedCents?: number; givenCents?: number; matchCents?: number;
+}, currency: MoneyFormat = USD): string[] {
+  const money = (cents: number) => formatMoney(cents, currency);
   const msgs: string[] = [];
-  if (input.interestCents > 0) msgs.push(`Your savings earned ${formatCents(input.interestCents)} interest!`);
-  if (input.allowanceCents > 0) msgs.push(`You got ${formatCents(input.allowanceCents)} in allowance.`);
+  if (input.interestCents > 0) msgs.push(`Your savings earned ${money(input.interestCents)} interest!`);
+  if (input.allowanceCents > 0) msgs.push(`You got ${money(input.allowanceCents)} in allowance.`);
+  if (input.earnedCents) msgs.push(`You earned ${money(input.earnedCents)} from chores and rewards.`);
+  if (input.matchCents) msgs.push(`Your family added ${money(input.matchCents)} because you saved!`);
+  if (input.givenCents) msgs.push(`You gave ${money(input.givenCents)} to others. That's kind!`);
   if (input.loanPaymentsDue > 0) msgs.push(`You have ${plural(input.loanPaymentsDue, 'loan payment')} due. Paying on time boosts your credit score!`);
   if (input.missedPayments > 0) msgs.push(`Uh oh, you missed ${plural(input.missedPayments, 'loan payment')}. Missed payments lower your credit score.`);
   if (msgs.length === 0) msgs.push('A quiet month. Keep saving and learning!');

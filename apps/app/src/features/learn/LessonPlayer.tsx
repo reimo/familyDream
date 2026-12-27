@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import type { Lesson } from '@familydream/content';
 import type { AgeBand } from '@familydream/schemas';
-import { Button, Card, ProgressBar, Row, T, colors, font, radius, space } from '@familydream/ui';
+import { Button, Card, ProgressBar, Row, T, colors, font, inCurrency, radius, space } from '@familydream/ui';
 import { useApiMutation } from '@/lib/api';
 import { LessonVisualView } from '../explainers';
 import { AchievementCelebration } from '../game/components';
@@ -58,8 +58,8 @@ export function LessonPlayer({ lesson, band, alreadyDone }: { lesson: Lesson; ba
           <T variant="caption">CARD {phase.i + 1} OF {lesson.cards.length}</T>
           <View style={{ flexDirection: wide && card.visual ? 'row' : 'column', gap: space.xl }}>
             <View style={{ flex: 1, gap: space.md }}>
-              <T variant="heading" style={{ fontSize: band === '6-9' ? 24 : font.size.lg }}>{card.title}</T>
-              <T style={{ fontSize: band === '6-9' ? 19 : 17, lineHeight: band === '6-9' ? 28 : 25, color: colors.ink }}>{card.body}</T>
+              <T variant="heading" style={{ fontSize: band === '6-9' ? 24 : font.size.lg }}>{inCurrency(card.title)}</T>
+              <T style={{ fontSize: band === '6-9' ? 19 : 17, lineHeight: band === '6-9' ? 28 : 25, color: colors.ink }}>{inCurrency(card.body)}</T>
             </View>
             {card.visual ? <View style={{ flex: wide ? 1.3 : undefined }}><LessonVisualView visual={card.visual} band={band} /></View> : null}
           </View>
@@ -88,9 +88,9 @@ export function LessonPlayer({ lesson, band, alreadyDone }: { lesson: Lesson; ba
         {header}
         <Card style={{ gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
           <T variant="caption">QUESTION {phase.i + 1} OF {lesson.quiz.length}</T>
-          <T variant="heading" style={{ fontSize: band === '6-9' ? 22 : font.size.lg }}>{qq.question}</T>
+          <T variant="heading" style={{ fontSize: band === '6-9' ? 22 : font.size.lg }}>{inCurrency(qq.question)}</T>
           <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-            {qq.choices.map((c, i) => {
+            {qq.choices.map(inCurrency).map((c, i) => {
               const isAnswer = i === qq.answerIndex;
               const isPicked = i === phase.picked;
               const border = !answered ? colors.line : isAnswer ? colors.green : isPicked ? colors.red : colors.line;
@@ -116,7 +116,7 @@ export function LessonPlayer({ lesson, band, alreadyDone }: { lesson: Lesson; ba
           {answered ? (
             <View style={{ gap: space.xs, padding: space.md, borderRadius: radius.md, backgroundColor: right ? `${colors.green}14` : `${colors.orange}14` }} accessibilityLiveRegion="polite">
               <T variant="label" color={right ? colors.green : colors.orange}>{right ? '🎉 Correct!' : '🤔 Not quite'}</T>
-              <T>{qq.explanation}</T>
+              <T>{inCurrency(qq.explanation)}</T>
             </View>
           ) : null}
           <Button

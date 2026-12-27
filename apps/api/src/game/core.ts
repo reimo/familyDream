@@ -1,5 +1,5 @@
 import * as finance from '@familydream/finance';
-import { DEFAULT_SAVINGS_APR, FundId, type ApprovalRules, type Bucket, type Feature } from '@familydream/schemas';
+import { currencyInfo, DEFAULT_SAVINGS_APR, FundId, overCapApr, type ApprovalRules, type Bucket, type Feature } from '@familydream/schemas';
 import type { Tx } from '../db';
 import type * as P from '../generated/prisma/client';
 import { forbidden, insufficientFunds } from '../lib/errors';
@@ -9,11 +9,14 @@ export const FUND_IDS = FundId.options;
 export type FundIdT = (typeof FUND_IDS)[number];
 export const ALL_FEATURES: Feature[] = ['save', 'borrow', 'invest', 'budget', 'chores', 'learn', 'give'];
 
-/** defaults for members without ChildSettings (parents) */
+/** defaults for members without ChildSettings (parents); amounts in US cents, scaled to the family's currency */
 export const PARENT_DEFAULTS = { loanLimitCents: 50_000, loanApr: 0.08 } as const;
-export const LATE_FEE_CENTS = 100;
+/** in US cents, see lateFee */
+const LATE_FEE_CENTS = 100;
 
-export type UserWithSettings = P.User & { settings: P.ChildSettings | null };
+export type UserWithSettings = P.User & { settings: P.ChildSettings | null; family: Pick<P.Family, 'currency'> };
+/** `include` that loads a UserWithSettings */
+export const withSettings = { settings: true, family: { select: { currency: true } } } as const;
 
 export interface MemberConfig {
   userId: string;
@@ -21,8 +24,13 @@ export interface MemberConfig {
   allowanceCents: number;
   allowanceSavePercent: number;
   savingsApr: number;
+  savingsCapCents: number | null;
   loanLimitCents: number;
   loanApr: number;
+  autopay: boolean;
+  matchPercent: number;
+  matchCapCents: number;
+  cashOut: boolean;
   features: Feature[];
   /** null for parents: their own actions never need approval */
   rules: ApprovalRules | null;
@@ -37,8 +45,13 @@ export function memberConfig(u: UserWithSettings): MemberConfig {
     allowanceCents: s?.allowanceCents ?? 0,
     allowanceSavePercent: s?.allowanceSavePercent ?? 0,
     savingsApr: s?.savingsApr ?? DEFAULT_SAVINGS_APR,
-    loanLimitCents: s?.loanLimitCents ?? PARENT_DEFAULTS.loanLimitCents,
+    savingsCapCents: s?.savingsCapCents ?? null,
+    loanLimitCents: s?.loanLimitCents ?? finance.scaleAmount(PARENT_DEFAULTS.loanLimitCents, currencyInfo(u.family.currency)),
     loanApr: s?.loanApr ?? PARENT_DEFAULTS.loanApr,
+    autopay: s?.autopay ?? true,
+    matchPercent: isChild ? (s?.matchPercent ?? 0) : 0,
+    matchCapCents: isChild ? (s?.matchCapCents ?? 0) : 0,
+    cashOut: isChild && (s?.cashOut ?? false),
     features: s ? (JSON.parse(s.visibleFeatures) as Feature[]) : ALL_FEATURES,
     rules: isChild && s ? (JSON.parse(s.approvalRules) as ApprovalRules) : null,
   };
@@ -51,7 +64,7 @@ export function requireFeature(cfg: MemberConfig, f: Feature): void {
 }
 
 export async function loadMember(tx: Tx, userId: string): Promise<UserWithSettings> {
-  return tx.user.findUniqueOrThrow({ where: { id: userId }, include: { settings: true } });
+  return tx.user.findUniqueOrThrow({ where: { id: userId }, include: withSettings });
 }
 
 // ---------------- wallets ----------------
@@ -82,10 +95,45 @@ export async function adjustWallet(tx: Tx, userId: string, bucket: Bucket, delta
   const where = delta < 0 ? { userId, bucket, balanceCents: { gte: -delta } } : { userId, bucket };
   const { count } = await tx.wallet.updateMany({ where, data: { balanceCents: { increment: delta } } });
   if (count !== 1) throw insufficientFunds(`Not enough money in ${bucket.toLowerCase()} for that`);
+  if (bucket === 'SAVE' && delta < 0) await trimGoals(tx, userId);
 }
 
+/**
+ * Keeps "goals never add up to more than SAVE" true after money leaves SAVE. Money comes out of goals
+ * that were already reached first (that is what it was saved for), then out of the newest goal.
+ */
+async function trimGoals(tx: Tx, userId: string): Promise<void> {
+  const [save, goals] = await Promise.all([
+    balanceOf(tx, userId, 'SAVE'),
+    tx.kidGoal.findMany({ where: { userId, savedCents: { gt: 0 } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+  ]);
+  let over = goals.reduce((s, g) => s + g.savedCents, 0) - save;
+  for (const g of [...goals.filter((x) => x.achievedAt), ...goals.filter((x) => !x.achievedAt)]) {
+    if (over <= 0) break;
+    const take = Math.min(over, g.savedCents);
+    over -= take;
+    await tx.kidGoal.update({ where: { id: g.id }, data: { savedCents: g.savedCents - take } });
+  }
+}
+
+/** throws unless `amount` is in the bucket and not already promised to a waiting request */
 export async function assertFunds(tx: Tx, userId: string, bucket: Bucket, amount: number): Promise<void> {
-  if ((await balanceOf(tx, userId, bucket)) < amount) throw insufficientFunds(`Not enough money in ${bucket.toLowerCase()} for that`);
+  const balance = await balanceOf(tx, userId, bucket);
+  if (balance < amount) throw insufficientFunds(`Not enough money in ${bucket.toLowerCase()} for that`);
+  if (balance - (await reserved(tx, userId, bucket)) < amount) {
+    throw insufficientFunds(`Some of the money in ${bucket.toLowerCase()} is for a request a grown-up hasn't answered yet`);
+  }
+}
+
+/** money in a bucket promised to requests a parent hasn't answered, so it can't be used twice */
+export async function reserved(tx: Tx, userId: string, bucket: Bucket): Promise<number> {
+  const waiting = await tx.virtualTxn.aggregate({ where: { userId, bucket, status: 'PENDING', amountCents: { lt: 0 } }, _sum: { amountCents: true } });
+  return Math.abs(waiting._sum.amountCents ?? 0);
+}
+
+/** one game month of interest on a SAVE balance */
+export function savingsInterest(balance: number, cfg: Pick<MemberConfig, 'savingsApr' | 'savingsCapCents'>): number {
+  return balance > 0 ? finance.tieredMonthlyInterest(balance, cfg.savingsApr, cfg.savingsCapCents, overCapApr(cfg.savingsApr)) : 0;
 }
 
 export interface TxnData {
@@ -169,6 +217,12 @@ export async function creditFor(tx: Tx, cfg: MemberConfig, month: number): Promi
   });
 }
 
-export function money(cents: number, currency = 'USD'): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+export function money(cents: number, currency: string): string {
+  return finance.formatMoney(cents, currencyInfo(currency));
+}
+
+export const lateFee = (currency: string): number => finance.scaleAmount(LATE_FEE_CENTS, currencyInfo(currency));
+
+export async function currencyOf(tx: Tx, familyId: string): Promise<string> {
+  return (await tx.family.findUniqueOrThrow({ where: { id: familyId }, select: { currency: true } })).currency;
 }

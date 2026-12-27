@@ -17,6 +17,8 @@ export default function PlayLayout() {
       <Stack.Screen name="save" options={{ title: '🐷 Save' }} />
       <Stack.Screen name="borrow" options={{ title: '🏦 Family Bank' }} />
       <Stack.Screen name="invest" options={{ title: '🌱 Invest' }} />
+      <Stack.Screen name="cash" options={{ title: '💵 Cash' }} />
+      <Stack.Screen name="store" options={{ title: '🏪 Store' }} />
       <Stack.Screen name="budget" options={{ title: '📋 Budget' }} />
       <Stack.Screen name="spend" options={{ title: 'Spend', presentation: 'modal' }} />
       <Stack.Screen name="give" options={{ title: 'Give', presentation: 'modal' }} />

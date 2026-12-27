@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Button, Card, EmptyState, Field, Row, T, colors, space } from '@familydream/ui';
+import { Button, Card, EmptyState, Field, Row, T, colors, space, inUnit, withSymbol, example } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { ErrorCard, FormError, LoadingCards, Page, SectionHeader } from '@/components/shell/Page';
 import { confirmAction } from '@/components/shell/AccountButton';
@@ -36,7 +36,7 @@ export default function GoalDetail() {
   }
 
   const cents = parseDollarsToCents(amount);
-  const amountError = touched && (cents == null || cents <= 0) ? 'Enter an amount like 50' : null;
+  const amountError = touched && (cents == null || cents <= 0) ? `Enter an amount like ${example(5000)}` : null;
   const tooMuch = cents != null && cents > goal.savedCents;
 
   const move = (sign: 1 | -1) => {
@@ -71,6 +71,12 @@ export default function GoalDetail() {
         ) : (
           <T variant="caption" color={colors.green}>Target reached{goal.savedCents > goal.targetCents ? ` — ${money(goal.savedCents - goal.targetCents)} over` : ''}!</T>
         )}
+        {goal.linkedBalanceCents != null ? (
+          <T variant="caption">
+            Linked to {accounts.data?.find((a) => a.id === goal.linkedAccountId)?.name ?? 'an account'}, which holds {money(goal.linkedBalanceCents)}
+            {goal.linkedGoalsCents !== goal.savedCents ? `. All goals on it add up to ${money(goal.linkedGoalsCents ?? 0)}` : ''}.
+          </T>
+        ) : null}
       </Card>
 
       <Card style={{ gap: space.md }}>
@@ -78,13 +84,13 @@ export default function GoalDetail() {
         <T variant="caption">This just updates how much is set aside for the goal — it doesn't move money between accounts.</T>
         <View style={{ maxWidth: 320 }}>
           <Field
-            label="Amount ($)"
+            label={withSymbol('Amount')}
             value={amount}
             onChangeText={(v) => { setAmount(v); setNotice(null); }}
             keyboardType="decimal-pad"
-            placeholder="50.00"
+            placeholder={example(5000)}
             error={amountError}
-            accessibilityLabel="Amount in dollars to add or withdraw"
+            accessibilityLabel={inUnit('Amount') + ' to add or withdraw'}
           />
         </View>
         <FormError error={contribute.error} />

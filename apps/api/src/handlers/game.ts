@@ -84,7 +84,7 @@ export const gameHandlers = {
       const where =
         auth.role === 'PARENT' && !query.userId
           ? { familyId: auth.familyId }
-          : { assigneeId: (await resolveTargetUser(tx, auth, query.userId)).id };
+          : { assigneeId: (await resolveTargetUser(tx, auth, query.userId)).id, ...(auth.role === 'CHILD' ? { paused: false } : {}) };
       const rows = await tx.chore.findMany({ where, orderBy: { createdAt: 'asc' } });
       return rows.map(toChore);
     });
@@ -107,11 +107,35 @@ export const gameHandlers = {
     });
   },
 
+  async updateChore({ db, auth, params, body, now }) {
+    return gameScope(db, auth, now, async (tx) => {
+      const chore = await tx.chore.findUnique({ where: { id: params.id ?? '' } });
+      if (!chore || chore.familyId !== auth.familyId) throw notFound('Chore not found');
+      if (body.assigneeId && body.assigneeId !== chore.assigneeId) {
+        // the approval waiting for it belongs to the kid who did it
+        if (chore.status === 'DONE') throw conflict('Approve or decline this chore before giving it to someone else', 'CHORE_WAITING');
+        await resolveTargetUser(tx, auth, body.assigneeId);
+      }
+      return toChore(await tx.chore.update({ where: { id: chore.id }, data: body }));
+    });
+  },
+
+  async deleteChore({ db, auth, params, now }) {
+    return gameScope(db, auth, now, async (tx) => {
+      const chore = await tx.chore.findUnique({ where: { id: params.id ?? '' } });
+      if (!chore || chore.familyId !== auth.familyId) throw notFound('Chore not found');
+      if (chore.status === 'DONE') throw conflict('This chore is waiting to be paid. Approve or decline it first.', 'CHORE_WAITING');
+      await tx.chore.delete({ where: { id: chore.id } });
+      return { ok: true as const };
+    });
+  },
+
   async completeChore({ db, auth, params, now }) {
     return gameScope(db, auth, now, async (tx, family) => {
       const chore = await tx.chore.findUnique({ where: { id: params.id ?? '' } });
       if (!chore || chore.familyId !== auth.familyId) throw notFound('Chore not found');
       if (auth.role === 'CHILD' && chore.assigneeId !== auth.id) throw forbidden("That's not your chore", 'NOT_YOUR_DATA');
+      if (chore.paused) throw conflict('This chore is paused', 'CHORE_PAUSED');
       if (chore.status !== 'OPEN') throw conflict('This chore is already done', 'ALREADY_DONE');
       const assignee = await loadMember(tx, chore.assigneeId);
       if (assignee.role === 'CHILD') requireFeature(memberConfig(assignee), 'chores');
@@ -191,13 +215,13 @@ export const gameHandlers = {
       const month = family.gameMonth;
       // the latest plan carries forward until the member changes it
       const plan = await tx.budgetPlan.findFirst({ where: { userId: user.id, gameMonth: { lte: month } }, orderBy: { gameMonth: 'desc' } });
-      // actuals: SPEND by category, GIVE spends as "Give", transfers into SAVE as "Save"
+      // actuals: SPEND by category, store rewards as "Store", GIVE spends as "Give", transfers into SAVE as "Save"
       const moves = await tx.virtualTxn.findMany({
         where: {
           userId: user.id,
           status: 'POSTED',
           gameMonth: month,
-          OR: [{ type: { in: ['SPEND', 'GIVE'] } }, { type: 'TRANSFER', toBucket: 'SAVE' }],
+          OR: [{ type: { in: ['SPEND', 'GIVE', 'STORE'] } }, { type: 'TRANSFER', toBucket: 'SAVE' }],
         },
         select: { amountCents: true, category: true, type: true },
       });
@@ -253,6 +277,8 @@ export const gameHandlers = {
   | 'listChores'
   | 'createChore'
   | 'completeChore'
+  | 'updateChore'
+  | 'deleteChore'
   | 'listLoans'
   | 'requestLoan'
   | 'payLoan'

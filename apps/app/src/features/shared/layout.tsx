@@ -1,7 +1,7 @@
 import { Children, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, Field, Row, T, breakpoints, colors, font, radius, space } from '@familydream/ui';
+import { Button, Card, Field, Row, T, breakpoints, colors, font, inUnit, radius, space, amountToInput, example, formatAmount, scaled } from '@familydream/ui';
 import { fmt, parseDollars } from './util';
 
 export function useWide() {
@@ -120,8 +120,8 @@ export function QueryGate({ loading, error, onRetry, children }: { loading: bool
   return <>{children()}</>;
 }
 
-/** Dollar amount text input + quick chips. Value is the raw text; use parseDollars for cents. */
-export function AmountInput({ value, onChange, label = 'How much?', quick = [100, 500, 1000], max }: {
+/** Money amount text input + quick chips. Value is the raw text; use parseDollars for cents. */
+export function AmountInput({ value, onChange, label = 'How much?', quick = [100, 500, 1000].map(scaled), max }: {
   value: string; onChange: (t: string) => void; label?: string; quick?: number[]; max?: number;
 }) {
   const cents = parseDollars(value);
@@ -132,18 +132,18 @@ export function AmountInput({ value, onChange, label = 'How much?', quick = [100
         label={label}
         value={value}
         onChangeText={onChange}
-        placeholder="$0.00"
+        placeholder={formatAmount(0)}
         keyboardType="decimal-pad"
         inputMode="decimal"
-        accessibilityLabel={`${label} in dollars`}
-        error={over ? `You only have ${fmt(max!)}` : value && cents == null ? 'Type an amount like 5 or 2.50' : null}
+        accessibilityLabel={inUnit(label)}
+        error={over ? `You only have ${fmt(max!)}` : value && cents == null ? `Type an amount like ${example(500)}` : null}
         style={{ fontSize: font.size.xl, fontWeight: font.weight.bold, fontVariant: ['tabular-nums'] }}
       />
       <Row wrap gap={space.sm}>
         {quick.map((q) => (
-          <Chip key={q} label={fmt(q, { compact: true })} onPress={() => onChange((q / 100).toFixed(2).replace(/\.00$/, ''))} />
+          <Chip key={q} label={fmt(q, { compact: true })} onPress={() => onChange(amountToInput(q).replace(/\.0+$/, ''))} />
         ))}
-        {max != null && max > 0 ? <Chip label="All of it" onPress={() => onChange((max / 100).toFixed(2))} /> : null}
+        {max != null && max > 0 ? <Chip label="All of it" onPress={() => onChange(amountToInput(max))} /> : null}
       </Row>
     </View>
   );

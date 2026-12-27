@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import { endpoints, type EndpointDef, type EndpointName } from '@familydream/schemas';
@@ -6,6 +9,7 @@ import type { Db } from './db';
 import { env } from './env';
 import { accountHandlers } from './handlers/account';
 import { authHandlers } from './handlers/auth';
+import { checkinHandlers } from './handlers/checkin';
 import { familyHandlers } from './handlers/family';
 import { gameHandlers } from './handlers/game';
 import { gameExtraHandlers } from './handlers/gameExtra';
@@ -15,6 +19,8 @@ import { notificationsHandlers } from './handlers/notifications';
 import { onboardingHandlers } from './handlers/onboarding';
 import { realHandlers } from './handlers/real';
 import { realExtraHandlers } from './handlers/realExtra';
+import { storeHandlers } from './handlers/store';
+import { systemHandlers } from './handlers/system';
 import { verifyAccessToken, type AuthUser } from './lib/auth';
 import { forbidden, HttpError, unauthorized } from './lib/errors';
 import type { Ctx, Handlers } from './types';
@@ -31,6 +37,9 @@ export const handlers: Handlers = {
   ...realExtraHandlers,
   ...gameExtraHandlers,
   ...notificationsHandlers,
+  ...checkinHandlers,
+  ...systemHandlers,
+  ...storeHandlers,
 };
 
 export interface AppOptions {
@@ -40,6 +49,8 @@ export interface AppOptions {
   logger?: boolean;
   /** parse every response with its zod schema and log mismatches (default: on outside production) */
   checkResponses?: boolean;
+  /** exported web app to serve at /; API routes then live under /api */
+  webDir?: string;
 }
 
 const isLocalOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)(:\d+)?$/.test(origin);
@@ -63,6 +74,32 @@ async function authenticate(db: Db, req: FastifyRequest, level: EndpointDef['aut
   return user;
 }
 
+/** the web app and the API on one address: no CORS, one tunnel, one certificate */
+async function serveWeb(app: FastifyInstance, dir: string): Promise<void> {
+  const index = path.join(dir, 'index.html');
+  if (!fs.existsSync(index)) throw new Error(`No web app in ${dir}. Build it first: pnpm home:build`);
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    // reset links carry a token in the address
+    reply.header('Referrer-Policy', 'no-referrer');
+  });
+  await app.register(fastifyStatic, {
+    root: dir,
+    cacheControl: false,
+    setHeaders: (res, file) => {
+      // Expo puts a content hash in these names; everything else must be re-checked so updates show up
+      res.header('Cache-Control', file.includes(`${path.sep}_expo${path.sep}static${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+    },
+  });
+  app.setNotFoundHandler((req, reply) => {
+    const isPage = (req.method === 'GET' || req.method === 'HEAD') && !req.url.startsWith('/api/') && !path.extname(req.url.split('?')[0]!);
+    // expo-router handles the path in the browser
+    if (isPage) return reply.header('Cache-Control', 'no-cache').type('text/html').send(fs.createReadStream(index));
+    return reply.status(404).send({ error: 'NOT_FOUND', message: `No route ${req.method} ${req.url.split('?')[0]}` });
+  });
+}
+
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger ?? false,
@@ -78,7 +115,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     origin: (origin, cb) => {
       // non-browser clients send no Origin; any localhost origin (incl. the :8090 web dev server) is allowed in dev
       if (!origin || (env.isDev && isLocalOrigin(origin))) return cb(null, true);
-      const allowed = ['http://localhost:8090', ...(process.env.CORS_ORIGINS ?? '').split(',')].map((s) => s.trim()).filter(Boolean);
+      const allowed = (process.env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
       cb(null, allowed.includes(origin));
     },
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
@@ -107,7 +144,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     if (!opts.logger) console.error(err);
     return reply.status(500).send({ error: 'INTERNAL', message: 'Something went wrong' });
   });
-  app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: 'NOT_FOUND', message: `No route ${req.method} ${req.url}` }));
+  const prefix = opts.webDir ? '/api' : '';
+  if (opts.webDir) await serveWeb(app, opts.webDir);
+  else app.setNotFoundHandler((req, reply) => reply.status(404).send({ error: 'NOT_FOUND', message: `No route ${req.method} ${req.url}` }));
 
   app.get('/health', async () => ({ ok: true }));
 
@@ -116,7 +155,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     const handler = handlers[name] as (ctx: Ctx<EndpointName>) => Promise<unknown>;
     app.route({
       method: def.method,
-      url: def.path,
+      url: prefix + def.path,
       handler: async (req, reply) => {
         const auth = await authenticate(opts.db, req, def.auth);
         let body: unknown;

@@ -9,5 +9,6 @@ export const TOPICS: Record<LessonTopic, { label: string; emoji: string; color: 
   credit: { label: 'Credit', emoji: '⭐', color: colors.yellow },
   budgeting: { label: 'Budgeting', emoji: '📋', color: colors.teal },
   investing: { label: 'Investing', emoji: '🌱', color: colors.orange },
+  safety: { label: 'Staying safe', emoji: '🛡️', color: colors.red },
   giving: { label: 'Giving', emoji: '💝', color: colors.pink },
 };
