@@ -62,13 +62,15 @@ export const MAX_AMOUNT_CENTS = 1_000_000_000_00;
 
 /** strip whitespace/currency and pull the sign out of "(12.00)", "-$5", "5.00-", "+7" … */
 function splitSign(raw: string, currency: MoneyFormat = USD): { neg: boolean; body: string } | null {
-  let s = raw.normalize('NFKC').replace(currency.symbol.trim(), '').replace(/[\s\p{Sc}]|[円원]$/gu, '').replace(CURRENCY_CODE, '');
+  // the code goes before the symbol: "R" is the symbol of ZAR and also part of its code
+  let s = raw.normalize('NFKC').replace(/\s/g, '').replace(CURRENCY_CODE, '');
+  s = s.replace(currency.symbol.replace(/\s/g, ''), '').replace(/\p{Sc}|[円원]$/gu, '');
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (s.endsWith('-')) { neg = !neg; s = s.slice(0, -1); }
   if (s.startsWith('-')) { neg = !neg; s = s.slice(1); } else if (s.startsWith('+')) s = s.slice(1);
-  if (s.startsWith('$')) s = s.slice(1);
+  s = s.replace(CURRENCY_CODE, ''); // "-EUR 5", "(EUR 5)"
   return { neg, body: s };
 }
 

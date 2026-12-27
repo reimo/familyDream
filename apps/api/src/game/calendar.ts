@@ -58,9 +58,11 @@ export const lastPayDay = (f: Pick<P.Family, 'lastPaidAt' | 'lastTickAt'>, now: 
 
 /**
  * lastTickAt for a WEEKLY clock that starts or changes now. It counts from the last real pay day, so switching back
- * and forth or trying out days never pushes the next one further away.
+ * and forth or trying out days never pushes the next one further away. Without a fixed day it is a week after the last
+ * one, or the already `scheduled` pay day if that week is over.
  */
-export function weeklyStart(paid: Date, now: Date, day: number | null, tz: string): Date {
+export function weeklyStart(paid: Date, now: Date, day: number | null, tz: string, scheduled?: Date | null): Date {
   if (day != null) return alignToPayDay(paid, now, day, tz);
-  return now.getTime() - paid.getTime() < 7 * DAY ? paid : now;
+  if (now.getTime() - paid.getTime() < 7 * DAY) return paid;
+  return scheduled && scheduled > now ? new Date(scheduled.getTime() - 7 * DAY) : now;
 }

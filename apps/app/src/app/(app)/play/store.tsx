@@ -3,7 +3,7 @@ import type { StoreItem, StoreOrder } from '@familydream/schemas';
 import { Button, Card, EmptyState, Pill, ProgressBar, Row, T, colors, font, space } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { REQUEST_STATE } from '@/features/game/components';
-import { errorMessage, useBand, useGame, useViewing } from '@/features/game/hooks';
+import { availableIn, errorMessage, useBand, useGame, useViewing } from '@/features/game/hooks';
 import { Columns, Page, QueryGate, SectionTitle } from '@/features/shared/layout';
 import { fmt, say } from '@/features/shared/util';
 
@@ -22,7 +22,7 @@ export default function StoreScreen() {
       {() => {
         const o = game.data!;
         const canBuy = o.member.role === 'CHILD' && !readOnly;
-        const available = o.spendAvailableCents;
+        const available = availableIn(o, 'SPEND');
         const mine = orders.data ?? [];
         const shown = items.data!.filter((it) => !it.hidden);
         return (

@@ -1,6 +1,6 @@
 import { ChildSettings } from '@familydream/schemas';
 import { checkBalances, toBalanceCheck } from '../game/balanceCheck';
-import { lastPayDay, weeklyStart } from '../game/calendar';
+import { lastPayDay, nextMonthAt, weeklyStart } from '../game/calendar';
 import { advanceMonths, catchUp, markSeen } from '../game/tick';
 import { badRequest, notFound } from '../lib/errors';
 import { withLock } from '../lib/lock';
@@ -82,7 +82,7 @@ export const familyHandlers = {
     return withLock(auth.familyId, async () => {
       const before = await markSeen(db, await catchUp(db, auth.familyId, now));
       const lastPaidAt = lastPayDay(before, now);
-      const lastTickAt = before.gameClockMode === 'WEEKLY' ? weeklyStart(lastPaidAt, now, body.day, body.timeZone) : before.lastTickAt;
+      const lastTickAt = before.gameClockMode === 'WEEKLY' ? weeklyStart(lastPaidAt, now, body.day, body.timeZone, nextMonthAt(before)) : before.lastTickAt;
       const family = await db.family.update({ where: { id: auth.familyId }, data: { allowanceDay: body.day, timeZone: body.timeZone, lastTickAt, lastPaidAt } });
       await db.auditLog.create({ data: { familyId: auth.familyId, actorId: auth.id, action: 'clock.allowanceDay', payload: JSON.stringify(body) } });
       return toFamily(family);

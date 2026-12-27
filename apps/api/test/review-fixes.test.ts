@@ -82,6 +82,14 @@ describe('the clock pays once per week, no more and no less', () => {
     expect((await setDay(null)).getTime() - paid).toBeLessThanOrEqual(7 * DAY);
   });
 
+  it('going back to no fixed day keeps the pay day that is already planned', async () => {
+    const paid = now.getTime();
+    now = new Date(paid + 4 * DAY);
+    const planned = await setDay((now.getUTCDay() + 6) % 7);
+    now = new Date(paid + 8 * DAY);
+    expect(await setDay(null)).toEqual(planned);
+  });
+
   it('after a long absence at most 12 months are paid and the clock is up to date', async () => {
     now = new Date(now.getTime() + 20 * 7 * DAY + 60_000);
     const f = await catchUp(t.db, familyId, now);
@@ -115,6 +123,7 @@ describe('money waiting for an answer', () => {
     expect(await wallet(app, kid, 'SAVE')).toBe(2000);
     const out = (await move('SAVE', 'SPEND', 1000)).json;
     expect(out.status).toBe('PENDING');
+    expect((await call(app, 'gameOverview', { token: kid })).json.wallets.find((w: { bucket: string }) => w.bucket === 'SAVE')).toMatchObject({ balanceCents: 2000, availableCents: 1000 });
     await advance();
     await decide(out.id);
     await move('SPEND', 'SAVE', 1000);
@@ -136,6 +145,14 @@ describe('ending sessions', () => {
     expect((await call(app, 'pinLogin', { body: { deviceToken: lost.deviceToken, userId: kidId, pin: '1357' } })).status).toBe(401);
     const still = await call(app, 'refresh', { body: { refreshToken: tablet.refreshToken } });
     expect((await call(app, 'gameOverview', { token: still.json.accessToken })).status).toBe(200);
+  });
+
+  it('a tablet that stays signed in counts as used', async () => {
+    const tablet = await signIn();
+    const { deviceId } = await t.db.refreshToken.findFirstOrThrow({ where: { userId: kidId }, orderBy: { createdAt: 'desc' } });
+    await t.db.trustedDevice.update({ where: { id: deviceId! }, data: { lastSeenAt: new Date(0) } });
+    expect((await call(app, 'refresh', { body: { refreshToken: tablet.refreshToken } })).status).toBe(200);
+    expect((await t.db.trustedDevice.findUniqueOrThrow({ where: { id: deviceId! } })).lastSeenAt.getTime()).toBeGreaterThan(0);
   });
 
   it('a new PIN ends the kid’s sessions', async () => {
@@ -167,6 +184,8 @@ describe('bank files from other countries', () => {
     expect(read('kr -50.00', 'SEK')).toBe(-5000);
     expect(read('50.00 zł', 'PLN')).toBe(5000);
     expect(read('R50.00', 'ZAR')).toBe(5000);
+    for (const s of ['ZAR 1,250.00', '1,250.00 ZAR', 'ZAR1,250.00', 'R 1,250.00']) expect(read(s, 'ZAR'), s).toBe(125_000);
+    for (const s of ['-EUR 1,250.00', '(EUR 1,250.00)', 'EUR -1,250.00', '-€1,250.00', '1,250.00- EUR']) expect(read(s, 'EUR'), s).toBe(-125_000);
     expect(read('KSh 5.00', 'KES')).toBe(500);
     expect(read('1,500円', 'JPY')).toBe(1500);
     expect(read('₹1,23,456.00', 'INR')).toBe(12_345_600);

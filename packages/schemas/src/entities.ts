@@ -166,7 +166,8 @@ export type RealDashboard = z.infer<typeof RealDashboard>;
 export const Bucket = z.enum(['SPEND', 'SAVE', 'GIVE', 'INVEST']);
 export type Bucket = z.infer<typeof Bucket>;
 
-export const Wallet = z.object({ bucket: Bucket, balanceCents: Cents });
+/** availableCents: the balance minus what is promised to requests a parent hasn't answered */
+export const Wallet = z.object({ bucket: Bucket, balanceCents: Cents, availableCents: Cents });
 export type Wallet = z.infer<typeof Wallet>;
 
 export const VirtualTxnType = z.enum([
@@ -284,8 +285,6 @@ export const GameOverview = z.object({
   totalCents: Cents,
   savingsApr: z.number(),
   savingsCapCents: Cents.nullable(),
-  /** SPEND minus what is promised to waiting cash and store requests */
-  spendAvailableCents: Cents,
   /** interest earned in SAVE over all time */
   interestEarnedCents: Cents,
   /** SAVE balance at end of each game month, oldest first (for charts) */

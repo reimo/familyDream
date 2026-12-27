@@ -107,7 +107,7 @@ describe('family store', () => {
     const item = await add(600);
     await give(1000);
     await ask(item.id);
-    expect((await overview()).spendAvailableCents).toBe(400);
+    expect((await overview()).wallets.find((w: { bucket: string }) => w.bucket === 'SPEND').availableCents).toBe(400);
     expect((await call(app, 'requestCashOut', { token: kid, body: { amountCents: 500 } })).status).toBe(409);
     expect((await call(app, 'requestCashOut', { token: kid, body: { amountCents: 400 } })).status).toBe(200);
     expect((await ask((await add(100, 'Sticker')).id)).status).toBe(409);

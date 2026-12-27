@@ -42,6 +42,10 @@ export function useGo(userId?: string) {
 export function walletOf(o: GameOverview, bucket: GameOverview['wallets'][number]['bucket']): number {
   return o.wallets.find((w) => w.bucket === bucket)?.balanceCents ?? 0;
 }
+/** what can still be used: money waiting for a grown-up's answer is left out */
+export function availableIn(o: GameOverview, bucket: GameOverview['wallets'][number]['bucket']): number {
+  return o.wallets.find((w) => w.bucket === bucket)?.availableCents ?? 0;
+}
 
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : 'Something went wrong';

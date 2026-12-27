@@ -8,7 +8,7 @@ import { AmountInput, Page, QueryGate } from '../shared/layout';
 import { ChipSelect } from '../shared/controls';
 import { BUCKETS, BUCKET_META, fmt, parseDollars, say } from '../shared/util';
 import { FeatureLocked } from './components';
-import { errorMessage, featureOn, useBand, useGame, walletOf } from './hooks';
+import { availableIn, errorMessage, featureOn, useBand, useGame, walletOf } from './hooks';
 
 export type FlowMode = 'spend' | 'give' | 'move';
 
@@ -40,7 +40,7 @@ export function MoneyFlow({ mode }: { mode: FlowMode }) {
         if (mode === 'give' && !featureOn(o.member, 'give')) return <FeatureLocked feature="Giving" />;
         const allowed = BUCKETS.filter((b) => b === 'SPEND' || featureOn(o.member, b === 'SAVE' ? 'save' : b === 'GIVE' ? 'give' : 'invest'));
         const source: Bucket = mode === 'spend' ? 'SPEND' : mode === 'give' ? 'GIVE' : from;
-        const available = source === 'SPEND' ? o.spendAvailableCents : walletOf(o, source);
+        const available = availableIn(o, source);
         const waiting = walletOf(o, source) - available;
         const cents = parseDollars(amount);
         const valid = cents != null && cents <= available && (mode === 'move' ? from !== to : !!category);

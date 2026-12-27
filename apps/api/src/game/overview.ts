@@ -28,7 +28,7 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
     holdingsFor(tx, user.id, family.id, month),
     tx.virtualTxn.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 10 }),
     tx.achievementUnlock.findMany({ where: { userId: user.id, seen: false }, orderBy: { unlockedAt: 'asc' } }),
-    reservedIn(tx, user.id, 'SPEND'),
+    Promise.all(BUCKETS.map((b) => reservedIn(tx, user.id, b))),
   ]);
 
   let pendingCount: number;
@@ -52,11 +52,10 @@ export async function buildOverview(tx: Tx, family: P.Family, user: UserWithSett
   return {
     member: toMember(user),
     gameMonth: month,
-    wallets: BUCKETS.map((bucket) => ({ bucket, balanceCents: wallets[bucket] })),
+    wallets: BUCKETS.map((bucket, i) => ({ bucket, balanceCents: wallets[bucket], availableCents: Math.max(0, wallets[bucket] - reserved[i]!) })),
     totalCents: BUCKETS.reduce((s, b) => s + wallets[b], 0) + holdingsValue,
     savingsApr: cfg.savingsApr,
     savingsCapCents: cfg.savingsCapCents,
-    spendAvailableCents: Math.max(0, wallets.SPEND - reserved),
     interestEarnedCents: interest._sum.amountCents ?? 0,
     saveHistory,
     xp: xpState(user.xp),

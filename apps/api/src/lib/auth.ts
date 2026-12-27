@@ -73,6 +73,8 @@ export async function rotateRefreshToken(db: Tx, token: string): Promise<{ userI
   if (row.expiresAt.getTime() < Date.now()) throw unauthorized('Refresh token expired', 'REFRESH_EXPIRED');
   const { count } = await db.refreshToken.updateMany({ where: { id: row.id, revokedAt: null }, data: { revokedAt: new Date() } });
   if (count !== 1) throw unauthorized('Refresh token already used', 'REFRESH_REUSED');
+  // a tablet that stays signed in is in use too: it must not look old when trustDevice drops the oldest devices
+  if (row.deviceId) await db.trustedDevice.updateMany({ where: { id: row.deviceId }, data: { lastSeenAt: new Date() } });
   return { userId: row.userId, refreshToken: await issueRefreshToken(db, row.userId, row.deviceId) };
 }
 

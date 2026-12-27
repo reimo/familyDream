@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Button, Card, EmptyState, Field, Pill, Row, T, colors, font, space, scaled } from '@familydream/ui';
 import { useApiMutation, useApiQuery } from '@/lib/api';
 import { FeatureLocked, REQUEST_STATE } from '@/features/game/components';
-import { errorMessage, useBand, useGame, useViewing, walletOf } from '@/features/game/hooks';
+import { availableIn, errorMessage, useBand, useGame, useViewing, walletOf } from '@/features/game/hooks';
 import { AmountInput, Columns, Page, QueryGate, SectionTitle, Takeaway } from '@/features/shared/layout';
 import { Banner } from '@/features/shared/controls';
 import { fmt, parseDollars, say } from '@/features/shared/util';
@@ -22,7 +22,7 @@ export default function CashScreen() {
         const isKid = o.member.role === 'CHILD';
         const items = list.data ?? [];
         if (isKid && !o.member.settings?.cashOut && !items.length) return <FeatureLocked feature="Cashing out" />;
-        const available = o.spendAvailableCents;
+        const available = availableIn(o, 'SPEND');
         const waiting = walletOf(o, 'SPEND') - available;
         return (
           <Page onRefresh={() => { game.refetch(); list.refetch(); }} refreshing={list.isRefetching}>
